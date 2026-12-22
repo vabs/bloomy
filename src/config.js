@@ -73,6 +73,13 @@ export const DISASTERS = ['storm', 'fire'];
 export const JOBS = ['water', 'plant', 'harvest'];
 export const GARDENER = { speed: 4, work: 0.4, rest: 0 };
 
+// Golden visitors cross the farm now and then. Catch the rabbit for a boost, or the rare sun to afford the whole shop.
+export const VISITORS = {
+  first: [100, 150], every: [110, 180], sunChance: 0.08,
+  rabbit: { stay: 9, upgrades: 2 }, // pays for this many of the next upgrades
+  sun: { stay: 10 },
+};
+
 export const POLLINATE_COOLDOWN = 30;
 export const OFFLINE_SPEED = 0.25;
 export const MAX_CATCH_UP = 3600; // most seconds simulated after a tab was asleep

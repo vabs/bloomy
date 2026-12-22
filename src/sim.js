@@ -3,7 +3,7 @@
 import {
   SIZE, STEP, FLOWERS, SPROUT, GROWING, BUD, BLOOM, WILTED, STAGE_END, BLOOM_TIME, QUALITY, GOLDEN_CHANCE, GOLDEN_PITY,
   DEMAND_DROP, DEMAND_MIN, DEMAND_WAIT, DEMAND_RISE, LAND, jarSize, RESTORE_BONUS, UPGRADES, CART_EVERY, EVENTS, DISASTERS,
-  GARDENER, JOBS, POLLINATE_COOLDOWN, OFFLINE_SPEED, MAX_CATCH_UP,
+  GARDENER, JOBS, VISITORS, POLLINATE_COOLDOWN, OFFLINE_SPEED, MAX_CATCH_UP,
 } from './config.js';
 
 export const SAVE_VERSION = 1;
@@ -15,10 +15,10 @@ export function newState(seed = 1) {
     v: SAVE_VERSION, rng: seed >>> 0, time: 0, coins: 0, seed: 'daisy', nextId: 1,
     plots: Array.from({ length: SIZE * SIZE }, () => ({ plant: null, fire: null, ash: 0, cover: null })),
     basket: {}, demand: Object.fromEntries(Object.keys(FLOWERS).map(f => [f, { level: 1, rest: 0 }])),
-    owned: [], cart: 0,
+    owned: [], cart: 0, visitor: null, nextVisit: VISITORS.first[0] + (seed % 1000) / 1000 * (VISITORS.first[1] - VISITORS.first[0]),
     event: null, calm: EVENTS.first, eventCount: 0, lastEvents: [], pollinate: 0, sinceGolden: 0,
     gardener: { col: 3.9, row: 2, target: null, t: 0, doing: 'idle', job: 'water' },
-    stats: { planted: 0, watered: 0, harvested: 0, sold: 0, earned: 0, lost: 0, saved: 0, golden: 0, jobs: 0 },
+    stats: { planted: 0, watered: 0, harvested: 0, sold: 0, earned: 0, lost: 0, saved: 0, golden: 0, jobs: 0, caught: 0 },
   };
 }
 
@@ -179,7 +179,7 @@ export class Game {
       if (p.ash > 0) p.ash = Math.max(0, p.ash - dt);
       if (p.plant && !p.fire) this.grow(i, p.plant, dt * this.growRate * boost, dt);
     }
-    this.stepGardener(dt);
+    this.stepGardener(dt); this.stepVisitor(dt);
     if (this.has('cart') && (s.cart += dt) >= CART_EVERY) { s.cart = 0; if (s.coins < this.jar) this.sell(); }
     this.stepEvent(dt);
   }
@@ -206,6 +206,31 @@ export class Game {
     s.coins -= FLOWERS[kind].cost;
     p.plant = { id: s.nextId++, kind, p: 0, stage: SPROUT, dry: !this.has('sprinkler') && !this.raining, soaked: this.raining, bloom: 0 };
     p.ash = 0; s.stats.planted++; this.emit('plant', { i, kind, gardener });
+  }
+
+  stepVisitor(dt) {
+    const { s } = this, v = s.visitor, [a, b] = VISITORS.every;
+    if (v) { v.t -= dt; if (v.t <= 0) { s.visitor = null; this.emit('visitor-gone', { kind: v.kind }); } return; }
+    if (s.owned.length === UPGRADES.length) return; // nothing left to buy
+    s.nextVisit -= dt; if (s.nextVisit > 0) return;
+    s.nextVisit = a + this.random() * (b - a);
+    this.sendVisitor(this.random() < VISITORS.sunChance ? 'sun' : 'rabbit');
+  }
+  sendVisitor(kind) {
+    this.s.visitor = { kind, t: VISITORS[kind].stay, row: Math.floor(this.random() * SIZE), right: this.random() < 0.5 };
+    this.emit('visitor', { kind });
+  }
+  /** What catching a visitor pays. The sun may fill past the jar, so that everything left can be bought. */
+  visitorCoins(kind) {
+    const left = UPGRADES.filter(u => !this.has(u.id)), cost = list => list.reduce((n, u) => n + u.price, 0);
+    return kind === 'sun' ? Math.max(this.jar, cost(left)) - this.s.coins : Math.min(cost(left.slice(0, VISITORS.rabbit.upgrades)), this.jar - this.s.coins);
+  }
+  catchVisitor() {
+    const { s } = this, v = s.visitor;
+    if (!v) return false;
+    const coins = Math.max(0, this.visitorCoins(v.kind));
+    s.coins += coins; s.visitor = null; s.stats.caught++; this.emit('caught', { kind: v.kind, coins });
+    return true;
   }
 
   stepGardener(dt) {
@@ -348,7 +373,7 @@ export function readSave(text) {
     const s = JSON.parse(text), base = newState();
     const ok = s && s.v === SAVE_VERSION && Array.isArray(s.plots) && s.plots.length === SIZE * SIZE && Number.isFinite(s.coins) && s.coins >= 0
       && Array.isArray(s.owned) && FLOWERS[s.seed];
-    if (ok) { s.owned = s.owned.filter(id => byId[id]); if (!s.event) for (const p of s.plots) p.cover = null; s.coins = Math.min(s.coins, jarSize(1)); } // upgrades that no longer exist
+    if (ok) { s.owned = s.owned.filter(id => byId[id]); if (!s.event) for (const p of s.plots) p.cover = null; } // upgrades that no longer exist
     return ok ? { ...base, ...s, gardener: { ...base.gardener, ...s.gardener, target: null, t: 0 }, stats: { ...base.stats, ...s.stats }, demand: { ...base.demand, ...s.demand } } : null;
   } catch { return null; }
 }
