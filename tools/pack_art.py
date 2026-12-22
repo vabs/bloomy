@@ -99,6 +99,20 @@ def draw(name):
         for y in (470, 610, 750): r(200, y, 824, y + 30, '#7d5434', 10)
         e(512, 370, 320, 120, '#5e3f2c')
         for x, y, c in ((340, 300, '#86c75f'), (520, 250, '#e8a03a'), (680, 310, '#6aa84a')): e(x, y, 110, 60, c)
+    elif name == 'rabbit':
+        e(250, 640, 90, 90, '#fff3c0'); e(430, 640, 270, 210, '#f7bd3c'); e(380, 720, 190, 130, '#e09a24'); e(700, 440, 170, 150, '#f7bd3c')
+        for x, a in ((600, -22), (720, -8)):
+            ear = Image.new('RGBA', (S, S)); k = ImageDraw.Draw(ear); k.ellipse((x - 58, 60, x + 58, 400), fill='#f7bd3c'); k.ellipse((x - 26, 120, x + 26, 360), fill='#ff9fb0'); im.alpha_composite(ear.rotate(-a, center=(x, 380)))
+        e(740, 410, 34, 40, '#2a1a1c'); e(752, 396, 12, 14, '#ffffff'); e(862, 460, 26, 20, '#ff7f9b'); e(700, 520, 60, 34, '#ffe08a')
+        e(620, 850, 110, 46, '#f7bd3c'); e(330, 860, 150, 50, '#f7bd3c')
+    elif name == 'sun':
+        for k in range(12):
+            a = k * math.pi / 6; far = 500 if k % 2 else 440
+            d.polygon([(512 + far * math.cos(a), 512 + far * math.sin(a)), (512 + 300 * math.cos(a + .2), 512 + 300 * math.sin(a + .2)), (512 + 300 * math.cos(a - .2), 512 + 300 * math.sin(a - .2))], fill='#ff9d2e')
+        e(512, 512, 310, 310, '#f7a92c'); e(512, 500, 280, 280, '#ffd24a'); e(420, 400, 90, 70, '#fff3b8')
+        for x in (410, 614): e(x, 490, 32, 46, '#4a2a18')
+        for x in (330, 694): e(x, 580, 50, 32, '#ff8a6a')
+        d.arc((420, 510, 604, 670), 15, 165, fill='#4a2a18', width=26)
     elif name == 'shop-ribbon':
         for s in (-1, 1): d.polygon([(512, 430), (512 + s * 430, 200), (512 + s * 430, 640)], fill='#e0486a'); d.polygon([(512, 470), (512 + s * 90, 470), (512 + s * 260, 920), (512 + s * 90, 860)], fill='#c93457')
         e(512, 430, 110, 110, '#ff7f9b')
@@ -183,7 +197,7 @@ stand_ins += [n for s in SHEETS if s not in found for n in SHEETS[s][2]]
 for name in stand_ins:
     if BORROW.get(name) in sprites:
         sprites[name] = sprites[BORROW[name]]
-todo = [n for n in stand_ins if n not in sprites] + ['shop-ribbon', 'shop-book', 'mark-water', 'glow', 'dot', 'streak', 'vane', 'tool-can']
+todo = [n for n in stand_ins if n not in sprites] + ['rabbit', 'sun', 'shop-ribbon', 'shop-book', 'mark-water', 'glow', 'dot', 'streak', 'vane', 'tool-can']
 for name, im in zip(todo, pool.map(draw, todo)):
     sprites[name] = (im, im.width / 1024, im.height / 1024)
 
