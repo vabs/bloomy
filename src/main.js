@@ -1,0 +1,157 @@
+import { Game, newState, readSave } from './sim.js';
+import { FLOWERS, SIZE, JOBS } from './config.js';
+import { World, loadArt, plotX, plotY } from './world.js';
+import { Sound } from './sound.js';
+import { UI } from './ui.js';
+
+const $ = id => document.getElementById(id);
+const SAVE = 'bloomrush.save', PREFS = 'bloomrush.prefs';
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
+const prefs = { music: 0.7, effects: 0.8, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ...JSON.parse(store.get(PREFS) || '{}') };
+
+const view = { hover: -1, keyboard: false, arming: false, paused: false };
+let game, world, ui, sound = null, playing = false, owner = false, last = 0, saveIn = 5, listenIn = 0, saveWarned = false;
+
+// ---- what the game reports, passed to picture, sound and Pip ----
+const batch = { lost: 0 };
+function heard(type, d) {
+  world.react(type, d, ui.basketPoint());
+  if (!document.hidden && !d.gardener) sound?.play(type, d); // the Gardener works quietly
+  const at = d.i !== undefined && world.toScreen(plotX(d.i), plotY(d.i) + 0.6);
+  if (type === 'sell') { ui.float(`+${Math.floor(d.coins)}`, ui.basketPoint(), 'gold'); ui.flyCoins(d.count); if (d.lost >= 1) ui.tell(`The jar is full, so ${Math.floor(d.lost)} coins spilled. Spend some first!`, 'pip-scared'); }
+  if (type === 'harvest' && d.quality === 'golden') { ui.float('Golden!', at, 'gold'); ui.tell('A golden bloom! It sells for ten times the price.', 'pip-laugh'); }
+  if (type === 'lost') { batch.lost++; ui.float('Lost', at, 'bad'); }
+  if (type === 'strike' && d.safe && !d.empty) ui.float('Safe!', at);
+  if (type === 'event') {
+    batch.lost = 0;
+    const lines = { storm: ['Clouds from the west! Press the marked plants! I\'ll cover the young ones and you keep the blooms.', 'pip-warn'], fire: ['I smell smoke! Water the plot with the spark.', 'pip-warn'], rain: ['Rain! Every plant is soaked and needs no more water.', 'pip-laugh'], bees: ['My cousins are here! Everything grows faster.', 'pip-laugh'] };
+    ui.tell(...lines[d.kind], 9);
+  }
+  if (type === 'event-end' && (d.kind === 'storm' || d.kind === 'fire')) ui.tell(batch.lost ? `We lost ${batch.lost} ${batch.lost === 1 ? 'plant' : 'plants'}. Plant again, we'll be fine.` : 'Not one plant lost. You\'re good at this!', batch.lost ? 'pip-warn' : 'pip-laugh');
+  if (type === 'buy') { if (d.id === 'basket') ui.tell('Now one press harvests every bloom in that row.'); if (d.id === 'planter') ui.tell('Now one press plants a whole row.'); }
+  if (type === 'warden') ui.tell('Everything is bought! Something big is stirring under the Meadow. The Locust Queen arrives in the next version.', 'pip-scared', 20);
+  if (['sell', 'buy', 'harvest', 'lost'].includes(type)) saveIn = Math.min(saveIn, 0.5);
+}
+
+// ---- things the player does ----
+function usePlot(i, only = null) {
+  if (i < 0) return null;
+  if (view.paused) { sound?.play('no'); return 'done'; }
+  if (view.arming) { if (game.pollinate(i)) view.arming = false; else sound?.play('no'); return 'done'; }
+  const kind = game.act(i, only);
+  if (!kind && !only && game.open(i) && !game.s.plots[i].plant && !game.canPlant()) { sound?.play('no'); ui.tell('Not enough coins for that seed. Daisies are free!', 'pip-warn', 3); }
+  return kind;
+}
+const does = {
+  buy(id) {
+    const ok = game.canBuy(id);
+    if (ok === 'yes') game.buy(id); else { sound?.play('no'); }
+  },
+  seed(f) { game.selectSeed(f); view.arming = false; sound?.play('click'); },
+  sell(line) { if (!game.sell(line ?? null)) sound?.play('no'); },
+  pause() { view.paused = !view.paused; view.arming = false; document.body.classList.toggle('paused', view.paused); $('pause').setAttribute('aria-pressed', view.paused); $('pause').querySelector('span').textContent = view.paused ? 'Resume' : 'Pause'; sound?.play('click'); sound?.hush(view.paused); resize(); save(); },
+  power() { if (view.paused) return; if (game.s.pollinate > 0) { sound?.play('no'); return; } view.arming = !view.arming; sound?.play('click'); },
+  job() { const j = JOBS[(JOBS.indexOf(game.s.gardener.job) + 1) % JOBS.length]; game.setJob(j); sound?.play('click'); ui.tell({ water: 'The Gardener will water thirsty plants.', plant: 'The Gardener will plant your chosen seed. It still costs coins; if you run short, they plant free daisies.', harvest: 'The Gardener will pick full blooms and clear wilted ones. You still do the selling.' }[j], 'pip-happy', 6); },
+  click() { sound?.play('click'); },
+  layout: () => resize(),
+};
+
+function pointer(canvas) {
+  let only = null, down = false, lastPlot = -1, from = null;
+  const drag = i => {
+    if (i === lastPlot || i < 0) return;
+    lastPlot = i;
+    if (only === null) only = usePlot(i); else if (only !== 'done') usePlot(i, only);
+  };
+  const plot = e => world.plotAt(e.clientX, e.clientY);
+  canvas.addEventListener('pointerdown', e => {
+    if (!playing) return; ui.settings(false); view.keyboard = false; view.hover = lastPlot = plot(e); down = true; from = [e.clientX, e.clientY]; only = usePlot(view.hover); try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+  });
+  canvas.addEventListener('pointermove', e => {
+    const i = plot(e); view.hover = i; view.keyboard = false;
+    if (!down) return;
+    // A fast drag jumps between points, so walk the line between them and miss nothing.
+    const dx = e.clientX - from[0], dy = e.clientY - from[1], n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 12));
+    for (let k = 1; k <= n; k++) drag(world.plotAt(from[0] + dx * k / n, from[1] + dy * k / n));
+    from = [e.clientX, e.clientY];
+  });
+  const up = e => { down = false; only = null; if (e.pointerType === 'touch') view.hover = -1; };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', () => { if (!down) view.hover = -1; });
+}
+function keys() {
+  const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  addEventListener('keydown', e => {
+    if (!playing || e.ctrlKey || e.metaKey || e.altKey || /INPUT/.test(e.target.tagName)) return;
+    const onButton = e.target.tagName === 'BUTTON', k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (move[k]) {
+      const at = view.hover < 0 ? 12 : view.hover, r = Math.floor(at / SIZE) + (view.hover < 0 ? 0 : move[k][0]), c = at % SIZE + (view.hover < 0 ? 0 : move[k][1]);
+      if (r >= 0 && r < SIZE && c >= 0 && c < SIZE) view.hover = r * SIZE + c; view.keyboard = true; $('farm').focus(); e.preventDefault(); return;
+    }
+    if ((k === 'Enter' || k === ' ') && !onButton) { if (view.hover >= 0) usePlot(view.hover); e.preventDefault(); return; }
+    const seed = { q: 0, w: 1, e: 2, r: 3 }[k];
+    if (seed !== undefined) { const f = Object.keys(FLOWERS)[seed]; if (game.seeds.includes(f)) does.seed(f); return; }
+    ({ 1: does.power, s: () => does.sell(), j: does.job, b: () => { ui.open(ui.tab === 'shop' ? 'basket' : 'shop'); does.click(); }, Escape: () => { if (view.arming || !$('settings').hidden) { view.arming = false; ui.settings(false); } else does.pause(); } })[k]?.();
+  });
+}
+
+// ---- time, saving, start ----
+function save() {
+  saveIn = 5; if (!owner || !playing) return;
+  if (!store.set(SAVE, JSON.stringify({ ...game.s, savedAt: Date.now() })) && !saveWarned) { saveWarned = true; ui.tell('I can\'t save in this browser window. Closing it will lose the farm.', 'pip-scared', 15); }
+}
+function resize() {
+  ui.free(); world.layout(innerWidth, innerHeight, ui.free()); // the first call moves the dock, the second measures it
+  document.documentElement.style.setProperty('--pip', `${Math.max(140, Math.min(230, world.toScreen(-3.75, 0).x - 44))}px`);
+}
+function pass(now) { // moves the farm on by the real time since the last call, whatever woke us
+  const dt = Math.max(0, (now - last) / 1000); last = now;
+  if (playing && owner) {
+    const before = game.s.stats.lost; if (!view.paused) game.advance(dt);
+    if (dt > 20 && game.s.stats.lost > before) ui.tell(`While you were in another tab we lost ${game.s.stats.lost - before} plants.`, 'pip-warn', 8);
+    saveIn -= dt; if (saveIn <= 0) save();
+    if (sound && sound.ctx.state === 'running') { sound.schedule(sound.ctx.currentTime + (document.hidden ? 1.6 : 0.25)); listenIn -= dt; if (listenIn <= 0) { if (!view.paused) sound.follow(game); listenIn = 0.1; } }
+  }
+  return Math.min(dt, 0.1);
+}
+function frame(now) { const dt = pass(performance.now()); world.update(game, view.paused ? 0 : dt, view); ui.update(game, dt, view); requestAnimationFrame(frame); }
+
+function startSound() {
+  try { const Ctx = window.AudioContext || window.webkitAudioContext; sound = new Sound(new Ctx({ latencyHint: 'interactive' })); sound.setVolume('music', prefs.music); sound.setVolume('effects', prefs.effects); } catch (err) { console.warn('Sound is not available', err); sound = null; }
+  const wake = () => { if (sound && sound.ctx.state !== 'running') sound.ctx.resume().catch(() => {}); };
+  wake(); for (const e of ['pointerdown', 'keydown', 'visibilitychange']) document.addEventListener(e, wake);
+}
+/** Only one tab may run a farm, or two tabs would overwrite each other's save. */
+function takeFarm(steal = false) {
+  if (!navigator.locks) { owner = true; return Promise.resolve(true); }
+  return new Promise(done => {
+    navigator.locks.request('bloomrush', steal ? { steal: true } : { ifAvailable: true }, lock => { owner = !!lock; done(owner); return lock ? new Promise(() => {}) : undefined; })
+      .catch(() => { save(); owner = false; playing = false; cover('Your farm was opened in another tab.', 'Play here', true); });
+  });
+}
+function cover(text, button, steal) { document.body.classList.add('waiting'); $('start').hidden = false; $('start-text').textContent = text; $('play').textContent = button; $('play').disabled = false; $('play').onclick = () => begin(steal); $('play').focus(); }
+async function begin(steal) {
+  if (!sound) startSound();
+  if (!await takeFarm(steal)) { cover('Your farm is already open in another tab.', 'Play here', true); return; }
+  const text = store.get(SAVE), saved = readSave(text);
+  if (text && !saved) store.set(`${SAVE}.broken`, text); // keep a copy rather than overwrite it
+  game = new Game(saved ?? newState((Math.random() * 2 ** 32) >>> 0), heard);
+  if (saved?.savedAt) { const away = (Date.now() - saved.savedAt) / 1000; if (away > 5 && game.offline(away) && away > 60) ui.tell('Welcome back! The flowers kept growing, slowly.', 'pip-laugh'); }
+  playing = true; last = performance.now(); document.body.classList.remove('waiting'); $('start').hidden = true; $('farm').focus(); resize(); sound?.play('buy'); save();
+}
+
+async function boot() {
+  document.body.classList.add('waiting');
+  let art;
+  try { art = await loadArt(); world = new World($('farm'), art); } catch (err) { console.error(err); $('start-text').textContent = 'The farm could not be drawn. Bloomrush needs WebGL; try another browser or update this one.'; $('play').textContent = 'Try again'; $('play').disabled = false; $('play').onclick = () => location.reload(); return; }
+  world.calmMotion = prefs.calm; game = new Game(readSave(store.get(SAVE)) ?? newState(), heard); ui = new UI(art, does);
+  for (const [id, bus] of [['music', 'music'], ['effects', 'effects']]) { $(id).value = prefs[bus]; $(id).oninput = () => { prefs[bus] = +$(id).value; sound?.setVolume(bus, prefs[bus]); store.set(PREFS, JSON.stringify(prefs)); }; }
+  $('calm').checked = prefs.calm; $('calm').onchange = () => { world.calmMotion = prefs.calm = $('calm').checked; store.set(PREFS, JSON.stringify(prefs)); };
+  let sure = 0; $('restart').onclick = () => { if (Date.now() - sure > 4000) { sure = Date.now(); $('restart').textContent = 'Press again to lose this farm'; setTimeout(() => { $('restart').textContent = 'Start a new farm'; }, 4000); return; } game = new Game(newState((Math.random() * 2 ** 32) >>> 0), heard); view.arming = false; sure = 0; ui.settings(false); save(); };
+  pointer($('farm')); keys(); resize(); addEventListener('resize', resize); new ResizeObserver(() => resize()).observe($('dock'));
+  addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  setInterval(() => { if (document.hidden) pass(performance.now()); }, 500);
+  cover('Grow, guard and sell flowers. The garden never pauses.', store.get(SAVE) ? 'Continue' : 'Play', false);
+  requestAnimationFrame(frame);
+  if (import.meta.env.DEV) window.bloomrush = { get game() { return game; }, get world() { return world; }, get sound() { return sound; }, view, ui, Sound, Game, newState };
+}
+boot();
