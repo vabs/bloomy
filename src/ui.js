@@ -56,9 +56,9 @@ export class UI {
   }
   bump() { const j = $('jar').classList; if (!j.contains('bump')) { j.add('bump'); setTimeout(() => j.remove('bump'), 200); } }
   /** Coins hop from the sell button into the jar. */
-  flyCoins(n) {
-    const a = this.basketPoint(), box = $('jar-art').getBoundingClientRect();
-    for (let k = 0; k < Math.min(14, n); k++) {
+  flyCoins(n, a = this.basketPoint()) {
+    const box = $('jar-art').getBoundingClientRect();
+    for (let k = 0; k < Math.min(30, n); k++) {
       const c = document.createElement('i'); c.className = 'icon coin-fly'; this.icon(c, 'coin', 26); c.style.left = `${a.x - 13}px`; c.style.top = `${a.y - 13}px`; document.body.append(c);
       const x = box.left + box.width / 2 - a.x + (Math.random() - 0.5) * 20, y = box.top - a.y;
       c.animate([{ transform: 'none' }, { transform: `translate(${x * 0.45}px, ${y * 0.75 - 60}px)`, offset: 0.55 }, { transform: `translate(${x}px, ${y}px)` }], { duration: 620, delay: k * 45, fill: 'backwards', easing: 'ease-in-out' }).onfinish = () => c.remove();
@@ -72,7 +72,7 @@ export class UI {
     this.money += (s.coins - this.money) * Math.min(1, dt * 7); if (Math.abs(s.coins - this.money) < 0.6) this.money = s.coins; // counts up as coins land
     set($('coins'), 'textContent', whole(this.money)); $('jar').classList.toggle('full', full);
     if (this.jar.update(s.coins / game.jar, dt)) this.bump();
-    set($('jar-note'), 'textContent', full ? 'Jar full: spend some coins' : `coins of ${whole(game.jar)}`);
+    set($('jar-note'), 'textContent', s.coins > game.jar + 1 ? 'Golden sun! Buy anything' : full ? 'Jar full: spend some coins' : `coins of ${whole(game.jar)}`);
 
     for (const u of UPGRADES) {
       const el = this.item(u.id), state = game.canBuy(u.id); if (el.dataset.state === state) continue;

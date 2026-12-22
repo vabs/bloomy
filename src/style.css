@@ -14,6 +14,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #top { position: fixed; top: 16px; left: 18px; right: calc(var(--right) + 18px); display: flex; gap: 18px; align-items: flex-start; pointer-events: none; }
 #top > * { pointer-events: auto; }
 #jar { display: flex; gap: 12px; align-items: center; padding: 8px 16px 10px 10px; min-width: 232px; } #jar canvas { width: 95px; height: 115px; image-rendering: pixelated; } #money { display: flex; gap: 6px; align-items: center; } #jar.bump canvas { animation: bump .18s steps(3); } @keyframes bump { 50% { transform: translateY(3px) scaleY(.96); } }
+#farm.golden { cursor: pointer; }
 .coin-fly { position: fixed; z-index: 8; pointer-events: none; }
 #coins { font-size: 44px; line-height: 1; }
 #jar.full { background: #ffe08a; }

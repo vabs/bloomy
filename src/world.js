@@ -1,6 +1,6 @@
 // Draws the farm with three.js: flat pixel sprites under an orthographic camera, sorted by row.
 import * as THREE from 'three';
-import { SIZE, STAGE_NAME, BLOOM, UPGRADES } from './config.js';
+import { VISITORS, SIZE, STAGE_NAME, BLOOM, UPGRADES } from './config.js';
 
 const PITCH = 1.5;
 const rowOf = i => Math.floor(i / SIZE), colOf = i => i % SIZE;
@@ -93,6 +93,7 @@ export class World {
       hive: this.prop('beehive', -5.1, 0.4, 1.6), stall: this.prop('stall', -5.2, -2.7, 1.9), sprinkler: this.prop('sprinkler', 5.05, 0.5, 1.5),
     };
     this.gardener = this.sprite('gardener', 300); this.jobTag = this.sprite('mark-water', 401);
+    this.visitor = this.sprite('rabbit', 450); this.halo = this.sprite('glow', 449); this.halo.material.uniforms.tint.value.set(1, 0.85, 0.35, 0.7);
     this.makeBits();
     this.skyMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: Object.fromEntries(['time', 'storm', 'rain', 'fire', 'fireSide', 'flash', 'aspect', 'warm'].map(k => [k, { value: 0 }])),
@@ -186,6 +187,7 @@ export class World {
     if (type === 'ignite') { this.burst('flame-small', at[0], at[1] + 0.2, 6, { size: 0.35, speed: 1.6, life: 0.5 }); this.shake = Math.max(this.shake, 0.4); }
     if (type === 'lost') this.burst('smoke', at[0], at[1] + 0.2, 4, { size: 0.55, speed: 0.7, life: 0.9, alpha: 0.85 });
     if (type === 'cover') this.burst('dot', at[0], at[1] - 0.4, 10, { tone: [0.8, 0.66, 0.45], size: 0.13, speed: 2, pull: -6, life: 0.45 });
+    if (type === 'caught') { const n = d.kind === 'sun' ? 40 : 16; this.burst('coin', d.x, d.y, n, { size: 0.42, speed: 4, lift: 3, pull: -9, life: 1.1 }); this.burst('sparkle', d.x, d.y, n / 2, { size: 0.5, speed: 3, life: 1 }); if (d.kind === 'sun') this.shake = 0.7; }
     if (type === 'buy') for (let k = 0; k < 10; k++) this.bit('petals', (Math.random() - 0.5) * 8, 4.6 + Math.random() * 1.5, { size: 0.4, vx: (Math.random() - 0.5), vy: -2 - Math.random(), spin: 2, life: 2.6 });
   }
 
@@ -237,8 +239,28 @@ export class World {
 
     const { hive, stall, sprinkler } = this.props;
     for (const [m, on] of [[hive, game.has('hive')], [stall, game.has('stall')], [sprinkler, game.has('sprinkler')]]) m.visible = on && m.userData.fits;
-    this.drawGardener(s.gardener, t); this.drawCursor(game, ui, t); this.drawWeather(game, dt); this.moveBits(dt);
+    this.drawVisitor(s.visitor, t, dt); this.drawGardener(s.gardener, t); this.drawCursor(game, ui, t); this.drawWeather(game, dt); this.moveBits(dt);
     this.gl.render(this.scene, this.camera);
+  }
+
+  /** Where a golden visitor is on the farm right now. */
+  visitorSpot(v) {
+    const k = 1 - v.t / VISITORS[v.kind].stay, side = v.right ? 1 : -1;
+    if (v.kind === 'sun') return { x: side * (1.6 - 3.2 * k), y: 3 + Math.sin(k * Math.PI) * 0.5 };
+    return { x: side * (9.4 * k - 4.7), y: (2 - v.row) * PITCH - 0.6 + (this.calmMotion ? 0 : Math.abs(Math.sin(k * 26)) * 0.55) };
+  }
+  hitsVisitor(v, px, py) {
+    if (!v) return false;
+    const at = this.visitorSpot(v), p = this.toScreen(at.x, at.y + 0.6);
+    return Math.hypot(px - p.x, py - p.y) < Math.max(34, this.unit * 0.95); // easy to press, also with a thumb
+  }
+  drawVisitor(v, t, dt) {
+    this.visitor.visible = this.halo.visible = !!v; if (!v) return;
+    const { x, y } = this.visitorSpot(v), sun = v.kind === 'sun', size = sun ? 1.9 : 1.45, fade = Math.min(1, v.t * 1.5);
+    this.show(this.visitor, v.kind); this.put(this.visitor, x, y - (sun ? 0.35 : 0), size); this.tint(this.visitor, 1, 1, 1, fade);
+    if (!sun && !v.right) this.visitor.scale.x *= -1;
+    const pulse = this.calmMotion ? 0 : Math.sin(t * 5) * 0.2; this.put(this.halo, x, y - (sun ? 1.4 : 0.9), (sun ? 4.4 : 3) + pulse); this.halo.material.uniforms.tint.value.w = 0.6 * fade;
+    if (Math.random() < dt * 9) this.bit('sparkle', x + (Math.random() - 0.5), y + Math.random(), { size: 0.35, vy: 0.4, life: 0.7 });
   }
 
   drawGardener(h, t) {
@@ -270,7 +292,7 @@ export class World {
     const e = game.s.event, k = this.sky, near = e ? 1 - Math.max(0, e.t) / e.length : 0, ease = (key, to, rate = 2) => { k[key] += (to - k[key]) * Math.min(1, dt * rate); };
     ease('storm', e?.kind === 'storm' ? (e.phase === 'warn' ? 0.25 + near * 0.5 : 1) : e?.kind === 'rain' ? 0.12 : 0);
     ease('rain', e?.kind === 'storm' ? (e.phase === 'warn' ? near * 0.5 : 1) : e?.kind === 'rain' ? 0.7 : 0);
-    ease('fire', e?.kind === 'fire' ? (e.phase === 'warn' ? 0.35 + near * 0.35 : 0.75) : 0, 4); ease('warm', e?.kind === 'bees' ? 1 : 0);
+    ease('fire', e?.kind === 'fire' ? (e.phase === 'warn' ? 0.35 + near * 0.35 : 0.75) : 0, 4); ease('warm', e?.kind === 'bees' ? 1 : game.s.visitor?.kind === 'sun' ? 1.6 : 0);
     if (e?.kind === 'fire' && e.targets.length) k.fireSide = colOf(e.targets[0]) > 2 ? 1 : 0;
     if (e?.kind === 'bees' && Math.random() < dt * 5) this.bit('pip-happy', this.home.x - 6, (Math.random() - 0.5) * 6, { size: 0.55, vx: 4 + Math.random() * 2, vy: (Math.random() - 0.5) * 1.5, life: 3 });
     const u = this.skyMesh.material.uniforms;

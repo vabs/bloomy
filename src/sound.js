@@ -154,6 +154,8 @@ export class Sound {
       case 'ignite': this.hiss(t, { v: 0.32, a: 0.05, d: 0.45, type: 'lowpass', f: 300, to: 1500 }); break;
       case 'douse': this.hiss(t, { v: 0.26, a: 0.01, d: 0.6, f: 3200, to: 1500, q: 0.5 }); this.play('water', {}, t); break;
       case 'lost': this.pluck(c[0] - 12, t + 0.05, 0.4, this.bus.sfx.in); this.tone(hz(c[1]), t + 0.05, { v: 0.05, d: 0.4, slide: hz(c[1] - 5), type: 'triangle' }); break;
+      case 'visitor': for (const [k, m] of (d.kind === 'sun' ? [79, 83, 86, 91, 95] : [86, 91, 86, 91]).entries()) this.bell(m, t + k * 0.11, d.kind === 'sun' ? 0.12 : 0.08); this.duck(t, 0.6, 0.6); break;
+      case 'caught': for (const [k, m] of (d.kind === 'sun' ? [67, 71, 74, 79, 83, 86, 91, 95] : [74, 79, 83, 86]).entries()) this.bell(m, t + k * 0.07, 0.12, undefined, 1.5); this.play('sell', { count: 12 }, t + 0.25); this.duck(t, 0.45, 1); break;
       case 'warden': for (const [k, m] of [43, 50, 55, 62, 67, 74].entries()) this.tone(hz(m), t + k * 0.16, { v: 0.1, a: 0.04, d: 1.8, type: 'triangle' }); this.duck(t, 0.4, 2); break;
       case 'no': this.tone(196, t, { v: 0.1, d: 0.09, type: 'triangle' }); this.tone(174, t + 0.08, { v: 0.1, d: 0.12, type: 'triangle' }); break;
       case 'click': this.tone(640 * vary, t, { v: 0.06, d: 0.05, type: 'triangle', room: 0.1 }); break;

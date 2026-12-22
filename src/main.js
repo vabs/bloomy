@@ -14,12 +14,17 @@ let game, world, ui, sound = null, playing = false, owner = false, last = 0, sav
 
 // ---- what the game reports, passed to picture, sound and Pip ----
 const batch = { lost: 0 };
+let caughtAt = { x: 0, y: 0 };
 function heard(type, d) {
+  if (type === 'caught') d = { ...d, ...caughtAt };
   world.react(type, d, ui.basketPoint());
   if (!document.hidden && !d.gardener) sound?.play(type, d); // the Gardener works quietly
   const at = d.i !== undefined && world.toScreen(plotX(d.i), plotY(d.i) + 0.6);
   if (type === 'sell') { ui.float(`+${Math.floor(d.coins)}`, ui.basketPoint(), 'gold'); ui.flyCoins(d.count); if (d.lost >= 1) ui.tell(`The jar is full, so ${Math.floor(d.lost)} coins spilled. Spend some first!`, 'pip-scared'); }
   if (type === 'harvest' && d.quality === 'golden') { ui.float('Golden!', at, 'gold'); ui.tell('A golden bloom! It sells for ten times the price.', 'pip-laugh'); }
+  if (type === 'visitor') ui.tell(d.kind === 'sun' ? 'THE GOLDEN SUN! Press it! It pays for the whole shop!' : 'A golden rabbit! Press it before it hops away!', 'pip-laugh', 9);
+  if (type === 'visitor-gone') ui.tell(d.kind === 'sun' ? 'The golden sun has set. It will come back one day.' : 'The rabbit got away. Another will come.', 'pip-warn', 4);
+  if (type === 'caught') { const p = world.toScreen(d.x, d.y); ui.float(`+${Math.floor(d.coins).toLocaleString('en-US')}`, p, 'gold'); ui.flyCoins(d.kind === 'sun' ? 30 : 12, p); ui.tell(d.kind === 'sun' ? 'You caught the golden sun! You can buy everything in the shop!' : d.coins >= 1 ? 'Got it! That\'s enough for your next upgrades.' : 'Got it! But your jar is already full.', 'pip-laugh', 9); }
   if (type === 'lost') { batch.lost++; ui.float('Lost', at, 'bad'); }
   if (type === 'strike' && d.safe && !d.empty) ui.float('Safe!', at);
   if (type === 'event') {
@@ -30,7 +35,7 @@ function heard(type, d) {
   if (type === 'event-end' && (d.kind === 'storm' || d.kind === 'fire')) ui.tell(batch.lost ? `We lost ${batch.lost} ${batch.lost === 1 ? 'plant' : 'plants'}. Plant again, we'll be fine.` : 'Not one plant lost. You\'re good at this!', batch.lost ? 'pip-warn' : 'pip-laugh');
   if (type === 'buy') { if (d.id === 'basket') ui.tell('Now one press harvests every bloom in that row.'); if (d.id === 'planter') ui.tell('Now one press plants a whole row.'); }
   if (type === 'warden') ui.tell('Everything is bought! Something big is stirring under the Meadow. The Locust Queen arrives in the next version.', 'pip-scared', 20);
-  if (['sell', 'buy', 'harvest', 'lost'].includes(type)) saveIn = Math.min(saveIn, 0.5);
+  if (['sell', 'buy', 'caught', 'harvest', 'lost'].includes(type)) saveIn = Math.min(saveIn, 0.5);
 }
 
 // ---- things the player does ----
@@ -41,6 +46,10 @@ function usePlot(i, only = null) {
   const kind = game.act(i, only);
   if (!kind && !only && game.open(i) && !game.s.plots[i].plant && !game.canPlant()) { sound?.play('no'); ui.tell('Not enough coins for that seed. Daisies are free!', 'pip-warn', 3); }
   return kind;
+}
+function catchIt() { // remembers where the visitor was, for the coins to burst from
+  const v = game.s.visitor; if (!v || view.paused) return false;
+  const at = world.visitorSpot(v); caughtAt = { x: at.x, y: at.y + 0.6 }; return game.catchVisitor();
 }
 const does = {
   buy(id) {
@@ -65,9 +74,11 @@ function pointer(canvas) {
   };
   const plot = e => world.plotAt(e.clientX, e.clientY);
   canvas.addEventListener('pointerdown', e => {
-    if (!playing) return; ui.settings(false); view.keyboard = false; view.hover = lastPlot = plot(e); down = true; from = [e.clientX, e.clientY]; only = usePlot(view.hover); try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    if (!playing) return; ui.settings(false); if (world.hitsVisitor(game.s.visitor, e.clientX, e.clientY) && catchIt()) return;
+    view.keyboard = false; view.hover = lastPlot = plot(e); down = true; from = [e.clientX, e.clientY]; only = usePlot(view.hover); try { canvas.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
   });
   canvas.addEventListener('pointermove', e => {
+    canvas.classList.toggle('golden', world.hitsVisitor(game.s.visitor, e.clientX, e.clientY));
     const i = plot(e); view.hover = i; view.keyboard = false;
     if (!down) return;
     // A fast drag jumps between points, so walk the line between them and miss nothing.
@@ -90,7 +101,7 @@ function keys() {
     if ((k === 'Enter' || k === ' ') && !onButton) { if (view.hover >= 0) usePlot(view.hover); e.preventDefault(); return; }
     const seed = { q: 0, w: 1, e: 2, r: 3 }[k];
     if (seed !== undefined) { const f = Object.keys(FLOWERS)[seed]; if (game.seeds.includes(f)) does.seed(f); return; }
-    ({ 1: does.power, s: () => does.sell(), j: does.job, b: () => { ui.open(ui.tab === 'shop' ? 'basket' : 'shop'); does.click(); }, Escape: () => { if (view.arming || !$('settings').hidden) { view.arming = false; ui.settings(false); } else does.pause(); } })[k]?.();
+    ({ 1: does.power, s: () => does.sell(), j: does.job, x: catchIt, b: () => { ui.open(ui.tab === 'shop' ? 'basket' : 'shop'); does.click(); }, Escape: () => { if (view.arming || !$('settings').hidden) { view.arming = false; ui.settings(false); } else does.pause(); } })[k]?.();
   });
 }
 
