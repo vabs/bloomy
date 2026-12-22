@@ -1,0 +1,27 @@
+# Bloomrush
+
+A browser farming game made with three.js. Plant, water, harvest and sell flowers, protect them from storms and fire, and upgrade the Meadow.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+`npm run build` makes a production build in `dist`, and `npm test` checks the rules and the balance.
+
+## Controls
+
+- Press a plot to do whatever it needs; hold and drag to work across several.
+- `Q` `W` `E` `R` choose a seed, `S` sells, `J` changes the Gardener's job, `1` uses Quick Pollinate.
+- `X` catches a golden visitor, `B` switches between shop and basket, `Esc` pauses.
+- Arrow keys and `Enter` play without a mouse.
+
+## Where things are
+
+- `src/config.js`: every number that shapes play
+- `src/sim.js`: the rules, with no drawing or sound
+- `src/world.js`, `src/sound.js`, `src/ui.js`, `src/jar.js`: picture, sound and interface
+- `assets/candidates`: art sheets in five styles; the game uses `d-pixel-art`
+- `tools/pack_art.py`: cuts the sheets into the game's atlas and draws placeholders for missing art (`npm run art`, needs Python with Pillow, NumPy and SciPy)
