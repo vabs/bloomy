@@ -24,17 +24,21 @@ SHEETS = {
     '02-later-flowers': (4, 3, [f'{f}-{s}' for f in ['pitcher', 'firelily', 'lotus'] for s in later]),
     '03-seeds-and-drops': (4, 3, ['seed-daisy', 'seed-poppy', 'seed-sunflower', 'seed-rose', 'seed-pitcher', 'seed-firelily', 'seed-lotus', 'seed-hybrid', 'mystery', 'rare', 'golden', 'meteor']),
     '04-plots-and-shelter': (4, 4, ['plot-dry', 'plot-wet', 'plot-burnt', 'plot-locked', 'plot-frozen', 'plot-flooded', 'plot-bolt', 'plot-fire', 'cover-straw', 'cover-wood', 'cover-green', 'tree', 'sprinkler', 'beehive', 'path', 'stall']),
-    '05-shop-icons': (5, 4, ['shop-' + n for n in ['can', 'poppy', 'soil', 'land1', 'straw', 'sunflower', 'basket', 'vane', 'land2', 'compost', 'path', 'sprinkler', 'rose', 'wood', 'land3', 'bucket', 'stall', 'hive', 'land4', 'green']]),
+    '05-shop-icons': (5, 4, ['shop-' + n for n in ['can', 'poppy', 'soil', 'land1', 'ribbon', 'sunflower', 'basket', 'planter', 'land2', 'compost', 'gloves', 'sprinkler', 'rose', 'cart', 'land3', 'book', 'stall', 'hive', 'land4', 'green']]),
     '06-power-icons': (3, 2, ['power-pollinate', 'power-bees', 'power-rain', 'power-burst', 'power-phoenix', 'power-dome']),
     '07-passive-icons': (5, 4, ['passive-' + n for n in ['twin', 'vault', 'second', 'star', 'roots', 'friends', 'rush', 'memory', 'soil', 'battery', 'touch', 'slot', 'firebreak', 'gardener', 'seeds', 'bane', 'tree', 'royal', 'night', 'book']]),
     '08-wardens': (5, 2, [f'{w}-{m}' for m in ['awake', 'calm'] for w in ['locust', 'widow', 'mire', 'fox', 'storm']]),
     '09-pip-and-gardener': (4, 2, ['pip-happy', 'pip-warn', 'pip-laugh', 'pip-scared', 'pip-sleep', 'gardener', 'gardener-water', 'market']),
     '10-weather-and-effects': (5, 3, ['cloud', 'bolt', 'raincloud', 'wind', 'rainbow', 'flame-small', 'flame', 'smoke', 'ice', 'splash', 'locust', 'petals', 'sparkle', 'coins', 'lava']),
     '11-ui-kit': (4, 3, ['jar-empty', 'jar-half', 'jar-full', 'jar-over', 'coin', 'basket', 'button', 'button-down', 'panel', 'card', 'bubble', 'slot']),
+    '19-locust-queen-and-gold': (4, 2, ['queen-fly', 'queen-eat', 'queen-hurt', 'queen-calm', 'rabbit', 'sun', 'glasshouse', 'pitcher-bag']),
+    '20-desert-flowers': (5, 4, [f'{f}-{s}' for f in ['marigold', 'cactus', 'aloe', 'desertrose'] for s in stages]),
+    '21-desert-seeds-and-weather': (4, 2, ['seed-marigold', 'seed-cactus', 'seed-aloe', 'seed-desertrose', 'heatwave', 'plot-parched', 'frostcloud', 'plot-sand']),
 }
 # A placeholder borrows a finished sprite of the same thing when there is one.
-BORROW = {'shop-poppy': 'seed-poppy', 'shop-sunflower': 'seed-sunflower', 'shop-rose': 'seed-rose', 'shop-land1': 'plot-dry', 'shop-land2': 'plot-dry', 'shop-land3': 'plot-dry', 'shop-land4': 'plot-dry', 'shop-straw': 'cover-straw', 'shop-wood': 'cover-wood', 'shop-green': 'cover-green', 'shop-path': 'path', 'shop-sprinkler': 'sprinkler', 'shop-stall': 'stall', 'shop-hive': 'beehive', 'power-bees': 'pip-happy', 'power-rain': 'raincloud', 'power-phoenix': 'flame', 'power-burst': 'mystery', 'passive-tree': 'tree'}
-BACKDROPS = {'12-meadow-field': '#8fc93a', '13-desert-field': '#f0b074', '14-swamp-field': '#7fa63a', '15-volcano-field': '#4a3038', '16-sky-field': '#b9cdf5', '17-sunroom': '#f3c987', '18-title-art': '#8fc9e8'}
+BORROW = {'shop-poppy': 'seed-poppy', 'shop-sunflower': 'seed-sunflower', 'shop-rose': 'seed-rose', 'shop-land1': 'plot-dry', 'shop-land2': 'plot-dry', 'shop-land3': 'plot-dry', 'shop-land4': 'plot-dry', 'shop-green': 'cover-green', 'shop-planter': 'seed-hybrid', 'shop-gloves': 'golden', 'shop-cart': 'market', 'queen-fly': 'locust-awake', 'queen-eat': 'locust-awake', 'queen-hurt': 'locust-awake', 'queen-calm': 'locust-calm', 'glasshouse': 'cover-green', 'pitcher-bag': 'seed-pitcher', 'seed-marigold': 'seed-daisy', 'seed-cactus': 'seed-lotus', 'seed-aloe': 'seed-firelily', 'seed-desertrose': 'seed-rose', 'heatwave': 'flame', 'plot-parched': 'plot-burnt', 'frostcloud': 'ice', 'plot-sand': 'plot-dry',
+          **{f'{a}-{s}': f'{b}-{s}' for a, b in [('marigold', 'sunflower'), ('cactus', 'poppy'), ('aloe', 'sunflower'), ('desertrose', 'rose')] for s in stages}, 'shop-sprinkler': 'sprinkler', 'shop-stall': 'stall', 'shop-hive': 'beehive', 'power-bees': 'pip-happy', 'power-rain': 'raincloud', 'power-phoenix': 'flame', 'power-burst': 'mystery', 'passive-tree': 'tree'}
+BACKDROPS = {'12-meadow-field': '#8fc93a', '13-desert-field': '#f0b074', '14-swamp-field': '#7fa63a', '15-volcano-field': '#4a3038', '16-sky-field': '#b9cdf5', '17-sunroom': '#f3c987', '18-title-art': '#8fc9e8', '22-title-tall': '#8fc9e8'}
 
 
 def font(size):
@@ -197,10 +201,11 @@ stand_ins += [n for s in SHEETS if s not in found for n in SHEETS[s][2]]
 for name in stand_ins:
     if BORROW.get(name) in sprites:
         sprites[name] = sprites[BORROW[name]]
-todo = [n for n in stand_ins if n not in sprites] + ['rabbit', 'sun', 'shop-ribbon', 'shop-book', 'mark-water', 'glow', 'dot', 'streak', 'vane', 'tool-can']
+todo = [n for n in stand_ins if n not in sprites] + ['mark-water', 'glow', 'dot', 'streak', 'vane', 'tool-can']
 for name, im in zip(todo, pool.map(draw, todo)):
     sprites[name] = (im, im.width / 1024, im.height / 1024)
 
+sprites['pitcher-growing'] = sprites['pitcher-sprout']
 unique = {id(v[0]): v[0] for v in sprites.values()}
 cols = math.ceil(math.sqrt(len(unique))); rows = math.ceil(len(unique) / cols)
 atlas = Image.new('RGBA', (cols * CELL, rows * CELL)); place = {}
@@ -229,4 +234,7 @@ def backdrop(item):
 
 list(pool.map(backdrop, BACKDROPS.items()))
 sprites['daisy-bloom'][0].crop((0, 0, sprites['daisy-bloom'][0].width, int(sprites['daisy-bloom'][0].height * .62))).resize((64, 64), Image.NEAREST).save(OUT / 'icon.png')
+logo = SRC / '23-title-logo.png'
+if logo.exists():
+    im = Image.open(logo).convert('RGBA'); im = im.crop(im.getchannel('A').point(lambda v: 255 * (v > 40)).getbbox()); im.thumbnail((1280, 1280)); im.save(OUT / 'logo.webp', quality=92, method=4)
 print(f'{STYLE}: {len(sprites)} sprites, atlas {atlas.size}, {(OUT / "atlas.webp").stat().st_size // 1024} KB; {len(stand_ins)} placeholders')
