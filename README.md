@@ -2,7 +2,7 @@
 
 **Play it: https://vabs.github.io/bloomy/**
 
-A browser farming game made with three.js. Plant, water, harvest and sell flowers, protect them from the weather, calm the Locust Queen, and fly your Sunroom from the Meadow to the Desert.
+A browser farming game made with three.js. Plant, water, harvest and sell flowers, protect them from the weather, calm the Locust Queen and the Frost Widow, and fly your Sunroom from the Meadow to the Desert and the Swamp.
 
 ## Run it
 
@@ -24,7 +24,7 @@ Farms are saved in each player's browser. Settings has buttons to save a farm to
 ## Controls
 
 - Press a plot to do whatever it needs; hold and drag to work across several.
-- `Q` `W` `E` `R` choose a seed (`T` for pitcher plants during the Queen's visit), `S` sells, `J` changes the Gardener's job, `1` uses your power.
+- `Q` `W` `E` `R` choose a seed (`T` for the special plant in a boss fight), `S` sells, `J` changes the Gardener's job, `1` and `2` use your powers.
 - `X` catches a golden visitor, `B` switches between shop and basket, `Esc` pauses.
 - Arrow keys and `Enter` play without a mouse.
 
