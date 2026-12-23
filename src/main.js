@@ -1,5 +1,5 @@
 import { Game, newState, readSave } from './sim.js';
-import { FLOWERS, SIZE, JOBS } from './config.js';
+import { FLOWERS, SIZE, JOBS, GARDENS } from './config.js';
 import { World, loadArt, plotX, plotY } from './world.js';
 import { Sound } from './sound.js';
 import { UI } from './ui.js';
@@ -14,37 +14,54 @@ let game, world, ui, sound = null, playing = false, owner = false, last = 0, sav
 
 // ---- what the game reports, passed to picture, sound and Pip ----
 const batch = { lost: 0 };
+const say = { // Pip's lines for the bigger moments
+  'warden-wake': ['The ground is humming. THE LOCUST QUEEN IS COMING! Plant one daisy as bait, then pitcher plants all around it.', 'pip-scared', 14],
+  'warden-fight': ['She lands on daisies! When she does, press the blooming pitcher plants beside her.', 'pip-warn', 9],
+  'warden-calm': ['She wasn\'t hungry. She was scared there\'d be nothing left. Look, she\'s asleep. And the Sunroom is open!', 'pip-laugh', 16],
+  'garden-done': ['You\'ve finished the Desert! Something icy is spinning in the dunes. The Frost Widow comes in the next version.', 'pip-scared', 20],
+  swarm: ['Swarm! Everybody, to work!', 'pip-laugh', 4],
+  scorch: ['It\'s scorching! Water the dried plants before they die!', 'pip-warn', 8],
+};
 let caughtAt = { x: 0, y: 0 };
 function heard(type, d) {
   if (type === 'caught') d = { ...d, ...caughtAt };
   world.react(type, d, ui.basketPoint());
-  if (!document.hidden && !d.gardener) sound?.play(type, d); // the Gardener works quietly
+  if (!document.hidden && !d.gardener) { // the Gardener works quietly
+    const frost = type === 'strike' && game.s.event?.kind === 'frost', name = type === 'event' ? d.kind : frost ? 'icefall' : type === 'harvest' && d.quality === 'golden' ? 'golden' : type;
+    if (type !== 'stage' || d.stage === 3) sound?.play(name, d);
+  }
   const at = d.i !== undefined && world.toScreen(plotX(d.i), plotY(d.i) + 0.6);
   if (type === 'sell') { ui.float(`+${Math.floor(d.coins)}`, ui.basketPoint(), 'gold'); ui.flyCoins(d.count); if (d.lost >= 1) ui.tell(`The jar is full, so ${Math.floor(d.lost)} coins spilled. Spend some first!`, 'pip-scared'); }
   if (type === 'harvest' && d.quality === 'golden') { ui.float('Golden!', at, 'gold'); ui.tell('A golden bloom! It sells for ten times the price.', 'pip-laugh'); }
   if (type === 'visitor') ui.tell(d.kind === 'sun' ? 'THE GOLDEN SUN! Press it! It pays for the whole shop!' : 'A golden rabbit! Press it before it hops away!', 'pip-laugh', 9);
   if (type === 'visitor-gone') ui.tell(d.kind === 'sun' ? 'The golden sun has set. It will come back one day.' : 'The rabbit got away. Another will come.', 'pip-warn', 4);
   if (type === 'caught') { const p = world.toScreen(d.x, d.y); ui.float(`+${Math.floor(d.coins).toLocaleString('en-US')}`, p, 'gold'); ui.flyCoins(d.kind === 'sun' ? 30 : 12, p); ui.tell(d.kind === 'sun' ? 'You caught the golden sun! You can buy everything in the shop!' : d.coins >= 1 ? 'Got it! That\'s enough for your next upgrades.' : 'Got it! But your jar is already full.', 'pip-laugh', 9); }
+  if (say[type]) ui.tell(...say[type]);
+  if (type === 'warden-calm') ui.open('room'); // show the way on
+  if (type === 'warden-won') ui.tell(`She ate the whole field${d.fine ? ` and ${d.fine.toLocaleString('en-US')} coins` : ''}. She'll be back, and so will we!`, 'pip-scared', 10);
+  if (type === 'snap') ui.float(d.hits >= 12 ? 'Calmed!' : `Snap! ${d.hits}/12`, at, 'gold');
+  if (type === 'spared') ui.float('Second Chance!', at, 'gold');
+  if (type === 'harvest' && d.twin) ui.float('Twins!', at, 'gold');
+  if (type === 'room') ui.tell(d.id === 'bees' ? 'My whole family is yours! Press the bee button. Ready to go? Press the gold Fly button.' : 'It\'s yours for good, in every garden.', 'pip-laugh', 9);
   if (type === 'lost') { batch.lost++; ui.float('Lost', at, 'bad'); }
   if (type === 'strike' && d.safe && !d.empty) ui.float('Safe!', at);
   if (type === 'event') {
     batch.lost = 0;
-    const lines = { storm: ['Clouds from the west! Press the marked plants! I\'ll cover the young ones and you keep the blooms.', 'pip-warn'], fire: ['I smell smoke! Water the plot with the spark.', 'pip-warn'], rain: ['Rain! Every plant is soaked and needs no more water.', 'pip-laugh'], bees: ['My cousins are here! Everything grows faster.', 'pip-laugh'] };
+    const lines = { storm: ['Clouds from the west! Press the marked plants! I\'ll cover the young ones and you keep the blooms.', 'pip-warn'], fire: ['I smell smoke! Water the plot with the spark.', 'pip-warn'], rain: ['Rain! Every plant is soaked and needs no more water.', 'pip-laugh'], bees: ['My cousins are here! Everything grows faster.', 'pip-laugh'], frost: ['Brrr! Desert nights freeze. Press the marked plants to cover them!', 'pip-scared'], heat: ['Feel that? A heat wave! Keep water ready for the young plants.', 'pip-warn'] };
     ui.tell(...lines[d.kind], 9);
   }
-  if (type === 'event-end' && (d.kind === 'storm' || d.kind === 'fire')) ui.tell(batch.lost ? `We lost ${batch.lost} ${batch.lost === 1 ? 'plant' : 'plants'}. Plant again, we'll be fine.` : 'Not one plant lost. You\'re good at this!', batch.lost ? 'pip-warn' : 'pip-laugh');
+  if (type === 'event-end' && ['storm', 'fire', 'frost', 'heat'].includes(d.kind)) ui.tell(batch.lost ? `We lost ${batch.lost} ${batch.lost === 1 ? 'plant' : 'plants'}. Plant again, we'll be fine.` : 'Not one plant lost. You\'re good at this!', batch.lost ? 'pip-warn' : 'pip-laugh');
   if (type === 'buy') { if (d.id === 'basket') ui.tell('Now one press harvests every bloom in that row.'); if (d.id === 'planter') ui.tell('Now one press plants a whole row.'); }
-  if (type === 'warden') ui.tell('Everything is bought! Something big is stirring under the Meadow. The Locust Queen arrives in the next version.', 'pip-scared', 20);
-  if (['sell', 'buy', 'caught', 'harvest', 'lost'].includes(type)) saveIn = Math.min(saveIn, 0.5);
+  if (['sell', 'buy', 'room', 'fly', 'warden-wake', 'warden-calm', 'warden-won', 'caught', 'harvest', 'lost'].includes(type)) saveIn = Math.min(saveIn, 0.5);
 }
 
 // ---- things the player does ----
 function usePlot(i, only = null) {
   if (i < 0) return null;
-  if (view.paused) { sound?.play('no'); return 'done'; }
+  if (view.paused || view.trip) { sound?.play('no'); return 'done'; }
   if (view.arming) { if (game.pollinate(i)) view.arming = false; else sound?.play('no'); return 'done'; }
   const kind = game.act(i, only);
-  if (!kind && !only && game.open(i) && !game.s.plots[i].plant && !game.canPlant()) { sound?.play('no'); ui.tell('Not enough coins for that seed. Daisies are free!', 'pip-warn', 3); }
+  if (!kind && !only && game.open(i) && !game.s.plots[i].plant && !game.canPlant()) { sound?.play('no'); ui.tell(game.s.seed === 'pitcher' ? 'Eight pitcher plants is all we can manage at once.' : `Not enough coins for that seed. ${FLOWERS[game.free].name} seeds are free!`, 'pip-warn', 3); }
   return kind;
 }
 function catchIt() { // remembers where the visitor was, for the coins to burst from
@@ -59,8 +76,17 @@ const does = {
   seed(f) { game.selectSeed(f); view.arming = false; sound?.play('click'); },
   sell(line) { if (!game.sell(line ?? null)) sound?.play('no'); },
   pause() { view.paused = !view.paused; view.arming = false; document.body.classList.toggle('paused', view.paused); $('pause').setAttribute('aria-pressed', view.paused); $('pause').querySelector('span').textContent = view.paused ? 'Resume' : 'Pause'; sound?.play('click'); sound?.hush(view.paused); resize(); save(); },
-  power() { if (view.paused) return; if (game.s.pollinate > 0) { sound?.play('no'); return; } view.arming = !view.arming; sound?.play('click'); },
-  job() { const j = JOBS[(JOBS.indexOf(game.s.gardener.job) + 1) % JOBS.length]; game.setJob(j); sound?.play('click'); ui.tell({ water: 'The Gardener will water thirsty plants.', plant: 'The Gardener will plant your chosen seed. It still costs coins; if you run short, they plant free daisies.', harvest: 'The Gardener will pick full blooms and clear wilted ones. You still do the selling.' }[j], 'pip-happy', 6); },
+  room(id) { if (!game.buyRoom(id)) sound?.play('no'); },
+  fly() {
+    if (!game.canFly || view.trip) { sound?.play('no'); return; }
+    if (!ui.sure) { ui.sure = true; sound?.play('click'); setTimeout(() => { ui.sure = false; }, 4000); return; }
+    ui.sure = false; if (view.paused) does.pause(); view.arming = false; view.trip = true; const el = $('trip');
+    el.querySelector('p').textContent = `Flying to the ${GARDENS[game.s.garden + 1].name}`; el.hidden = false;
+    setTimeout(() => { game.fly(); ui.open('shop'); save(); }, 1500);
+    setTimeout(() => { el.hidden = true; view.trip = false; ui.tell('The Desert! Everything costs more here, and sells for more. Days burn and nights freeze.', 'pip-laugh', 12); }, 4200);
+  },
+  power() { if (view.paused) return; if (game.s.pollinate > 0) { sound?.play('no'); return; } if (game.s.room.includes('bees')) { game.swarm(); return; } view.arming = !view.arming; sound?.play('click'); },
+  job() { const j = JOBS[(JOBS.indexOf(game.s.gardener.job) + 1) % JOBS.length]; game.setJob(j); sound?.play('click'); ui.tell({ water: 'The Gardener will water thirsty plants.', plant: 'The Gardener will plant your chosen seed. It still costs coins; if you run short, they plant the free ones.', harvest: 'The Gardener will pick full blooms and clear wilted ones. You still do the selling.' }[j], 'pip-happy', 6); },
   click() { sound?.play('click'); },
   layout: () => resize(),
 };
@@ -99,8 +125,8 @@ function keys() {
       if (r >= 0 && r < SIZE && c >= 0 && c < SIZE) view.hover = r * SIZE + c; view.keyboard = true; $('farm').focus(); e.preventDefault(); return;
     }
     if ((k === 'Enter' || k === ' ') && !onButton) { if (view.hover >= 0) usePlot(view.hover); e.preventDefault(); return; }
-    const seed = { q: 0, w: 1, e: 2, r: 3 }[k];
-    if (seed !== undefined) { const f = Object.keys(FLOWERS)[seed]; if (game.seeds.includes(f)) does.seed(f); return; }
+    const seed = { q: 0, w: 1, e: 2, r: 3, t: 4 }[k];
+    if (seed !== undefined) { const f = [...game.place.seeds, 'pitcher'][seed]; if (game.seeds.includes(f)) does.seed(f); return; }
     ({ 1: does.power, s: () => does.sell(), j: does.job, x: catchIt, b: () => { ui.open(ui.tab === 'shop' ? 'basket' : 'shop'); does.click(); }, Escape: () => { if (view.arming || !$('settings').hidden) { view.arming = false; ui.settings(false); } else does.pause(); } })[k]?.();
   });
 }
@@ -117,7 +143,7 @@ function resize() {
 function pass(now) { // moves the farm on by the real time since the last call, whatever woke us
   const dt = Math.max(0, (now - last) / 1000); last = now;
   if (playing && owner) {
-    const before = game.s.stats.lost; if (!view.paused) game.advance(dt);
+    const before = game.s.stats.lost; if (!view.paused && !view.trip) game.advance(dt);
     if (dt > 20 && game.s.stats.lost > before) ui.tell(`While you were in another tab we lost ${game.s.stats.lost - before} plants.`, 'pip-warn', 8);
     saveIn -= dt; if (saveIn <= 0) save();
     if (sound && sound.ctx.state === 'running') { sound.schedule(sound.ctx.currentTime + (document.hidden ? 1.6 : 0.25)); listenIn -= dt; if (listenIn <= 0) { if (!view.paused) sound.follow(game); listenIn = 0.1; } }
@@ -147,6 +173,7 @@ async function begin(steal) {
   if (text && !saved) store.set(`${SAVE}.broken`, text); // keep a copy rather than overwrite it
   game = new Game(saved ?? newState((Math.random() * 2 ** 32) >>> 0), heard);
   if (saved?.savedAt) { const away = (Date.now() - saved.savedAt) / 1000; if (away > 5 && game.offline(away) && away > 60) ui.tell('Welcome back! The flowers kept growing, slowly.', 'pip-laugh'); }
+  if (game.s.warden?.phase === 'waking') ui.tell(...say['warden-wake']);
   playing = true; last = performance.now(); document.body.classList.remove('waiting'); $('start').hidden = true; $('farm').focus(); resize(); sound?.play('buy'); save();
 }
 
@@ -164,7 +191,7 @@ function files() {
     const f = $('file').files[0]; if (!f) return;
     waiting = f.size < 1e6 ? readSave(await f.text().catch(() => '')) : null;
     if (!waiting) say('That file is not a Bloomy farm. Yours has not changed.');
-    else say(`This farm has ${waiting.owned.length} of 20 upgrades and ${Math.floor(waiting.coins).toLocaleString('en-US')} coins. It will replace the one you are playing.`, true);
+    else say(`This farm is in the ${GARDENS[waiting.garden].name} with ${waiting.owned.length} of 20 upgrades and ${Math.floor(waiting.coins).toLocaleString('en-US')} coins. It will replace the one you are playing.`, true);
   };
   $('replace').onclick = () => {
     if (!waiting) return;
@@ -184,7 +211,7 @@ async function boot() {
   files(); pointer($('farm')); keys(); resize(); addEventListener('resize', resize); new ResizeObserver(() => resize()).observe($('dock'));
   addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   setInterval(() => { if (document.hidden) pass(performance.now()); }, 500);
-  cover('Grow, guard and sell flowers. The garden never pauses.', store.get(SAVE) ? 'Continue' : 'Play', false);
+  cover('Grow, guard and sell flowers. Can you reach the Desert?', store.get(SAVE) ? 'Continue' : 'Play', false);
   requestAnimationFrame(frame);
   if (import.meta.env.DEV) window.bloomy = { get game() { return game; }, get world() { return world; }, get sound() { return sound; }, view, ui, Sound, Game, newState };
 }
