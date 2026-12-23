@@ -52,11 +52,11 @@ describe('shop', () => {
   it('sells every upgrade once, in an order that can always be finished', () => {
     const { g, s } = make(quiet); expect(g.canBuy('land2')).toBe('locked');
     for (const u of UPGRADES) { s.coins = 3721; expect(g.buy(u.id), u.id).toBe(true); expect(g.buy(u.id)).toBe(false); }
-    expect(g.openPlots.length).toBe(25); expect(g.seeds.length).toBe(4);
+    expect(g.openPlots.length).toBe(25); expect(g.seeds).toEqual(['daisy', 'poppy', 'sunflower', 'rose', 'pitcher']); // the Queen wakes with the last one
   });
   it('says the Warden is awake after the last one', () => {
     const { g, s, log } = make({ ...quiet, owned: UPGRADES.slice(0, 19).map(u => u.id), coins: 4000 });
-    g.buy('green'); expect(log.some(e => e.type === 'warden')).toBe(true); expect(s.owned.length).toBe(20);
+    g.buy('green'); expect(log.some(e => e.type === 'warden-wake')).toBe(true); expect(s.owned.length).toBe(20);
   });
 });
 
@@ -102,5 +102,5 @@ describe('balance', () => {
     for (const r of runs) { expect(r.owned).toBe(20); expect(r.minutes).toBeGreaterThan(7); expect(r.minutes).toBeLessThan(30); }
   });
   it('a slow player still gets there', () => { expect(play({ seed: 5, actions: 1, maxMinutes: 90 }).owned).toBe(20); });
-  it('every flower has a positive return', () => { for (const f of Object.values(FLOWERS)) expect(f.sell - f.cost).toBeGreaterThan(0); });
+  it('every flower has a positive return', () => { for (const f of Object.values(FLOWERS)) if (!f.counter) expect(f.sell - f.cost).toBeGreaterThan(0); });
 });
