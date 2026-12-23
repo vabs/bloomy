@@ -2,7 +2,7 @@
 
 **Play it: https://vabs.github.io/bloomy/**
 
-A browser farming game made with three.js. Plant, water, harvest and sell flowers, protect them from the weather, calm the Locust Queen and the Frost Widow, and fly your Sunroom from the Meadow to the Desert and the Swamp.
+A browser farming game made with three.js. Plant, water, harvest and sell flowers, protect them from the weather, calm five frightened garden guardians, and fly your Sunroom from the Meadow through the Desert, the Swamp and the Volcano to the Sky Garden.
 
 ## Run it
 
@@ -28,14 +28,14 @@ Farms are saved in each player's browser. Settings has buttons to save a farm to
 ## Controls
 
 - Press a plot to do whatever it needs; hold and drag to work across several.
-- `Q` `W` `E` `R` choose a seed (`T` for the special plant in a boss fight), `S` sells, `J` changes the Gardener's job, `1` and `2` use your powers.
+- `Q` `W` `E` `R` choose a seed (`T` for the special plant in a boss fight), `S` sells, `J` changes the Gardener's job, `1`, `2` and `3` use your powers.
 - `X` catches a golden visitor, `B` switches between shop and basket, `Esc` pauses.
 - Arrow keys and `Enter` play without a mouse.
 
 ## Where things are
 
 - `src/config.js`: every number that shapes play
-- `src/sim.js`: the rules, with no drawing or sound
+- `src/sim.js`: the rules, with no drawing or sound; `src/bosses.js` holds the last three bosses
 - `src/world.js`, `src/sound.js`, `src/ui.js`, `src/jar.js`: picture, sound and interface
 - `sounds.html`: a sound board for hearing every effect, at `/sounds.html` while `npm run dev` is running
 - `assets/candidates`: art sheets in five styles; the game uses `d-pixel-art`
