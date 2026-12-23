@@ -16,6 +16,17 @@ export const FLOWERS = {
   iris: { name: 'Iris', cost: 2, grow: 12, sell: 6, note: 'Fast' },
   waterlily: { name: 'Water lily', cost: 6, grow: 45, sell: 24, stormproof: true, note: 'Loves floods, and frogs leave it alone' },
   orchid: { name: 'Swamp orchid', cost: 5, grow: 30, sell: 18, note: 'Pays well' },
+  emberdaisy: { name: 'Ember daisy', cost: 0, grow: 20, sell: 4, note: 'Free' },
+  firetulip: { name: 'Fire tulip', cost: 2, grow: 12, sell: 6, note: 'Fast' },
+  ashlily: { name: 'Ash lily', cost: 6, grow: 45, sell: 24, stormproof: true, note: 'Lava, fire and ash cannot hurt it' },
+  lavarose: { name: 'Lava rose', cost: 5, grow: 30, sell: 18, note: 'Pays well' },
+  cloudpuff: { name: 'Cloud puff', cost: 0, grow: 20, sell: 4, note: 'Free' },
+  bluebell: { name: 'Bluebell', cost: 2, grow: 12, sell: 6, note: 'Fast' },
+  edelweiss: { name: 'Edelweiss', cost: 6, grow: 45, sell: 24, stormproof: true, note: 'Holds on in any wind' },
+  starorchid: { name: 'Star orchid', cost: 5, grow: 30, sell: 18, note: 'Pays well' },
+  lotus: { name: 'Lotus', cost: 0, grow: 5, sell: 0, counter: true, stormproof: true, note: 'Drinks the Mire King\'s water' },
+  waterbell: { name: 'Water bell', cost: 0, grow: 5, sell: 0, counter: true, note: 'Splashes the Ember Fox' },
+  mirror: { name: 'Mirror sunflower', cost: 0, grow: 3.6, sell: 0, counter: true, note: 'Throws lightning back' },
   firelily: { name: 'Fire lily', cost: 0, grow: 6, sell: 0, counter: true, note: 'Melts the Frost Widow\'s ice' },
   pitcher: { name: 'Pitcher plant', cost: 0, grow: 6, sell: 0, counter: true, note: 'Bites the Locust Queen' },
 };
@@ -81,16 +92,38 @@ export const GARDENS = [null, {
   },
 }, {
   name: 'Swamp', field: 'swamp-field', value: 64, seeds: ['buttercup', 'iris', 'waterlily', 'orchid'],
-  events: { flood: 0.32, frogs: 0.3, rain: 0.18, bees: 0.2 }, opening: ['frogs', 'flood'], warden: null, power: null,
+  events: { flood: 0.32, frogs: 0.3, rain: 0.18, bees: 0.2 }, opening: ['frogs', 'flood'], warden: 'mire', power: 'burst',
   hello: 'The Swamp. Water rises here, and there are... frogs. Why did it have to be frogs?',
   shop: {
     poppy: { id: 'iris', name: 'Iris seeds', text: 'Fast flower', seed: 'iris' },
     sunflower: { id: 'waterlily', name: 'Water lily seeds', text: 'Slow, sells high, safe from floods and frogs', seed: 'waterlily' },
     rose: { id: 'orchid', name: 'Orchid seeds', text: 'Best earner', seed: 'orchid' },
   },
+}, {
+  name: 'Volcano', field: 'volcano-field', value: 512, seeds: ['emberdaisy', 'firetulip', 'ashlily', 'lavarose'],
+  events: { lava: 0.34, ash: 0.26, fire: 0.12, rain: 0.1, bees: 0.18 }, opening: ['lava', 'ash'], warden: 'fox', power: 'phoenix',
+  hello: 'The Volcano! Mind the lava. And the ash. And, well, all of it.',
+  shop: {
+    poppy: { id: 'firetulip', name: 'Fire tulip seeds', text: 'Fast flower', seed: 'firetulip' },
+    sunflower: { id: 'ashlily', name: 'Ash lily seeds', text: 'Slow, sells high, safe from lava, fire and ash', seed: 'ashlily' },
+    rose: { id: 'lavarose', name: 'Lava rose seeds', text: 'Best earner', seed: 'lavarose' },
+  },
+}, {
+  name: 'Sky Garden', field: 'sky-field', value: 4096, seeds: ['cloudpuff', 'bluebell', 'edelweiss', 'starorchid'],
+  events: { gale: 0.32, clouds: 0.28, storm: 0.14, rain: 0.08, bees: 0.18 }, opening: ['gale', 'clouds'], warden: 'king', power: 'dome',
+  hello: 'The Sky Garden. It\'s beautiful. Hold on to your flowers... and there is something I should have told you.',
+  shop: {
+    poppy: { id: 'bluebell', name: 'Bluebell seeds', text: 'Fast flower', seed: 'bluebell' },
+    sunflower: { id: 'edelweiss', name: 'Edelweiss seeds', text: 'Slow, sells high, no wind can take it', seed: 'edelweiss' },
+    rose: { id: 'starorchid', name: 'Star orchid seeds', text: 'Best earner', seed: 'starorchid' },
+  },
+}, {
+  name: 'Eternal Garden', field: 'eternal-field', value: 4096, ending: true, seeds: ['daisy', 'rose', 'desertrose', 'orchid', 'lavarose', 'starorchid'],
+  events: { rain: 0.4, bees: 0.6 }, opening: ['bees'], warden: null, power: null,
+  hello: 'We did it. Everything grows here now, and everyone can stay.',
 }];
 // The free flower each Warden brings, and what calms her.
-export const COUNTER = { queen: 'pitcher', widow: 'firelily' };
+export const COUNTER = { queen: 'pitcher', widow: 'firelily', mire: 'lotus', fox: 'waterbell', king: 'mirror' };
 export const shopFor = garden => BASE_SHOP.map((u, i) => ({ ...u, ...GARDENS[garden].shop?.[u.id], price: price(garden, i + 1) }));
 export const UPGRADES = shopFor(1);
 
@@ -106,7 +139,24 @@ export const SUNROOM = [
   { id: 'feet', garden: 2, name: 'Quick Feet', text: 'The Gardener works twice as fast', share: 0.5, icon: 'passive-gardener' },
   { id: 'roots', garden: 2, name: 'Deep Roots', text: 'Flowers stay in bloom 15 s longer', share: 0.5, icon: 'passive-roots' },
   { id: 'trail', garden: 2, name: 'Golden Trail', text: 'Golden visitors come twice as often', share: 0.5, icon: 'passive-rush' },
+  { id: 'burst', garden: 3, name: 'Seed Burst', text: 'Power: plants your chosen seed on every empty plot. Needed to fly on.', share: 1, icon: 'power-burst' },
+  { id: 'slot', garden: 3, name: 'Extra Slot', text: 'Carry three powers, not two', share: 0.5, icon: 'passive-slot' },
+  { id: 'soil', garden: 3, name: 'Eternal Soil', text: 'Everything grows 20% faster', share: 0.5, icon: 'passive-soil' },
+  { id: 'touch', garden: 3, name: 'Golden Touch', text: 'Flowers sell for 20% more', share: 0.5, icon: 'passive-touch' },
+  { id: 'battery', garden: 3, name: 'Storm Battery', text: 'After every disaster, plants grow twice as fast for 10 s', share: 0.5, icon: 'passive-battery' },
+  { id: 'phoenix', garden: 4, name: 'Phoenix Flame', text: 'Power: up to 6 young or wilted plants burst into bloom. Needed to fly on.', share: 1, icon: 'power-phoenix' },
+  { id: 'firebreak', garden: 4, name: 'Living Firebreak', text: 'Fire never spreads, and lava flows half as fast', share: 0.5, icon: 'passive-firebreak' },
+  { id: 'bane', garden: 4, name: 'Boss Bane', text: 'Bosses calm down a quarter sooner', share: 0.5, icon: 'passive-bane' },
+  { id: 'royal', garden: 4, name: 'Royal Buyers', text: 'Golden blooms sell for 20 times the price, not 10', share: 0.5, icon: 'passive-royal' },
+  { id: 'seeds', garden: 4, name: 'Seed Vault', text: 'All seeds cost half', share: 0.5, icon: 'passive-seeds' },
+  { id: 'dome', garden: 5, name: 'Sun Dome', text: 'Power: for 8 s nothing can hurt your plants, and every harvest counts double.', share: 1, icon: 'power-dome' },
+  { id: 'tree', garden: 5, name: 'Guardian Tree', text: 'The five plots in the middle are always safe', share: 0.5, icon: 'passive-tree' },
+  { id: 'night', garden: 5, name: 'Night Growth', text: 'Flowers grow twice as fast while the game is closed', share: 0.5, icon: 'passive-night' },
+  { id: 'memory', garden: 5, name: 'Golden Memory', text: 'Every 25th harvest is golden', share: 0.5, icon: 'passive-memory' },
 ];
+// Powers in the order they are earned. A player carries two at a time, or three with Extra Slot.
+export const POWERS = ['bees', 'rain', 'burst', 'phoenix', 'dome'];
+export const POWER_COOLDOWN = 30, DOME = 8, PHOENIX = 6, BATTERY = 10;
 export const VAULT_STARTERS = 7;
 export const SWARM = { last: 8, grow: 2 };
 export const RAIN_CALL = { cooldown: 30, push: 0.2 }; // share of its growth that every young plant jumps ahead
@@ -116,6 +166,9 @@ export const WIDOW = { wake: 15, fight: 150, away: 45, hits: 30, gap: [3.4, 2.9,
 
 // The Locust Queen. She lands on a daisy if she can see one; blooming pitcher plants beside her can bite.
 export const QUEEN = { wake: 15, fight: 150, away: 45, hits: 12, perLanding: 2, fly: 1.6, mark: [4, 3.4, 2.8], stay: 6, eat: [1.7, 1.4, 1.1], pitchers: 8, fine: 0.1 };
+
+// Every lost boss fight makes the next try shorter, so nobody stays stuck.
+export const MERCY = { less: 0.15, most: 3 };
 
 export const CART_EVERY = 15;
 
@@ -129,9 +182,13 @@ export const EVENTS = {
   frost: { warn: 15, strikeGap: 0.35, share: 0.6 },
   flood: { warn: 12, rows: 3, rise: 4, drown: 7, max: 26 }, // water climbs a row at a time; one press drains a row
   frogs: { warn: 4, count: 0.3, eat: 8, hops: 2, max: 24 }, // each frog eats the plant it sits on unless shooed
+  lava: { warn: 8, step: 2.6, max: 30 }, // runs down a column; one press turns that column to stone
+  ash: { warn: 6, share: 0.6, max: 20 }, // covered plants stop growing until brushed off
+  gale: { warn: 7, gusts: 3, gap: 4 }, // each gust empties one marked row unless it has been tied down
+  clouds: { warn: 4, count: 0.4, max: 22 }, // sit on plants and shade them until popped
   heat: { warn: 10, max: 16, parch: 12, share: 0.5 }, // dried plants die unless watered in time
 };
-export const DISASTERS = ['storm', 'fire', 'frost', 'heat', 'flood', 'frogs'];
+export const DISASTERS = ['storm', 'fire', 'frost', 'heat', 'flood', 'frogs', 'lava', 'ash', 'gale', 'clouds'];
 
 // The Gardener does one chosen job, one plot at a time. Speed is in plots per second.
 export const JOBS = ['water', 'plant', 'harvest'];
