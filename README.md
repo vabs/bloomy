@@ -11,6 +11,12 @@ npm run dev
 
 `npm run build` makes a production build in `dist`, and `npm test` checks the rules and the balance.
 
+## Host it
+
+The game is static files. Run `npm run build` and upload everything inside `dist` to any web host, over https. It works at the top of a domain or in a subfolder.
+
+Farms are saved in each player's browser. Settings has buttons to save a farm to a file and load it again on another device.
+
 ## Controls
 
 - Press a plot to do whatever it needs; hold and drag to work across several.
