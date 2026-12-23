@@ -1,4 +1,6 @@
-# Bloomrush
+# Bloomy
+
+**Play it: https://vabs.github.io/bloomy/**
 
 A browser farming game made with three.js. Plant, water, harvest and sell flowers, protect them from storms and fire, and upgrade the Meadow.
 
@@ -12,6 +14,8 @@ npm run dev
 `npm run build` makes a production build in `dist`, and `npm test` checks the rules and the balance.
 
 ## Host it
+
+Every push to `main` builds the game and publishes it to GitHub Pages.
 
 The game is static files. Run `npm run build` and upload everything inside `dist` to any web host, over https. It works at the top of a domain or in a subfolder.
 
