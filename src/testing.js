@@ -1,10 +1,10 @@
 // A test menu for playing the game locally: jump to any level or boss, get coins, start any event.
 // It is loaded only by `npm run dev`, so it is never part of the published game.
-import { GARDENS, SUNROOM, shopFor, jarSize } from './config.js';
+import { GARDENS, SUNROOM, POWERS, shopFor, jarSize } from './config.js';
 import { newState } from './sim.js';
 
-const BOSS = { queen: 'Locust Queen', widow: 'Frost Widow' };
-const EVENT = { storm: 'Storm', fire: 'Fire', heat: 'Heat wave', frost: 'Frost', flood: 'Flood', frogs: 'Frogs', rain: 'Rain', bees: 'Bees' };
+const BOSS = { queen: 'Locust Queen', widow: 'Frost Widow', mire: 'Mire King', fox: 'Ember Fox', king: 'Storm King' };
+const EVENT = { storm: 'Storm', fire: 'Fire', heat: 'Heat wave', frost: 'Frost', flood: 'Flood', frogs: 'Frogs', lava: 'Lava', ash: 'Ash', gale: 'Gale', clouds: 'Clouds', rain: 'Rain', bees: 'Bees' };
 const css = `
 #test { position: fixed; left: 12px; bottom: 12px; z-index: 8; width: min(330px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: hidden auto; padding: 12px; display: grid; gap: 10px; background: #2b2440; color: #fff; font-size: 19px; box-shadow: 0 0 0 4px #12101c; }
 #test h2 { margin: 6px 0 0; font-size: 20px; font-weight: 400; color: #ffd76a; } #test p { line-height: 1.25; } #test div { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -23,7 +23,7 @@ export function addTesting(api) {
     <label><input type="checkbox" id="test-all"> Also give me every optional Sunroom upgrade</label>
     <p class="result" id="test-result">Your result shows here after a fight.</p>
     <h2>Start a level</h2>
-    <div>${levels.map(l => button(`level ${l.n}`, `${l.n}. ${l.g.name}`)).join('')}</div>
+    <div>${levels.map(l => button(`level ${l.n}`, l.g.ending ? l.g.name : `${l.n}. ${l.g.name}`)).join('')}</div>
     <h2>Help</h2>
     <div>${button('jar', 'Fill the jar')}${button('rich', 'Endless coins')}${button('shop', 'Buy the whole shop')}${button('sunroom', 'Own the Sunroom')}${button('calm', 'Skip: calm the boss')}</div>
     <h2>Speed</h2>
@@ -38,7 +38,8 @@ export function addTesting(api) {
   const farm = (n, bought) => {
     const s = newState((Math.random() * 2 ** 32) >>> 0, n), extras = $('test-all').checked;
     s.room = SUNROOM.filter(u => (u.garden < n && GARDENS.some(g => g?.power === u.id)) || (extras && u.garden <= n && !(bought && GARDENS[n].power === u.id))).map(u => u.id);
-    if (bought) { s.owned = shopFor(n).map(u => u.id); s.coins = Math.round(jarSize(n) / 2); } else s.coins = n > 1 ? jarSize(n - 1) : 0;
+    s.slots = POWERS.filter(id => s.room.includes(id)).slice(-(s.room.includes('slot') ? 3 : 2));
+    if (GARDENS[n].ending) { s.room = SUNROOM.map(u => u.id); s.slots = POWERS.slice(-3); s.owned = shopFor(n).map(u => u.id); s.coins = 1e7; } else if (bought) { s.owned = shopFor(n).map(u => u.id); s.coins = Math.round(jarSize(n) / 2); } else s.coins = n > 1 ? jarSize(n - 1) : 0;
     s.stats.planted = s.stats.watered = s.stats.harvested = s.stats.sold = s.stats.jobs = 9; // skips the first-steps tips
     return s;
   };
@@ -48,7 +49,7 @@ export function addTesting(api) {
     home: () => { testing = rich = false; api.home(); show(false); }, speed: x => { api.view.speed = +x; },
     jar: () => own(g => { g.s.coins = Math.max(g.s.coins, g.jar); }), rich: () => own(() => { rich = !rich; }),
     shop: () => own(g => { for (const u of g.shop) if (g.canBuy(u.id) !== 'owned') { g.s.coins += u.price; g.buy(u.id); } }),
-    sunroom: () => own(g => { for (const u of g.roomShop) if (!g.s.room.includes(u.id)) g.s.room.push(u.id); g.refresh(); }),
+    sunroom: () => own(g => { for (const u of g.roomShop) if (!g.s.room.includes(u.id)) { g.s.room.push(u.id); g.carry(u.id); } g.refresh(); }),
     calm: () => own(g => { if (g.s.warden && !g.calmed) { g.s.warden.phase = 'fight'; began = 0; g.calmWarden(); } }),
     event: k => own(g => { if (g.fighting) return; if (k === 'rabbit' || k === 'sun') { g.sendVisitor(k); show(false); return; } if (g.s.event) g.endEvent(); fill(g); g.startEvent(k); show(false); }),
   };

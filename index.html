@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bloomy</title>
-  <meta name="description" content="Grow, guard and sell flowers from the Meadow to the Swamp.">
+  <meta name="description" content="Grow, guard and sell flowers from the Meadow to the Sky Garden.">
   <link rel="icon" href="./art/icon.png">
   <link rel="stylesheet" href="/src/style.css">
 </head>
@@ -38,7 +38,8 @@
     <div class="group" id="seeds" role="radiogroup" aria-label="Seed to plant"></div>
     <button id="job" title="Change the Gardener's job (J)"><i class="icon"></i><span>Gardener<b></b></span></button>
     <button id="power"><i class="icon"></i><span class="wipe"></span><b></b></button>
-    <button id="power2" class="power" hidden title="Rain Caller: waters everything and pushes growth ahead (2)"><i class="icon"></i><span class="wipe"></span><b></b></button>
+    <button id="power2" hidden><i class="icon"></i><span class="wipe"></span><b></b></button>
+    <button id="power3" hidden><i class="icon"></i><span class="wipe"></span><b></b></button>
     <button id="sell"><b>Sell basket</b><small></small></button>
   </footer>
 
@@ -62,6 +63,12 @@
     <ol id="howto-steps"></ol>
     <p id="howto-foot"></p>
     <button id="howto-go">I'm ready</button>
+  </div></div>
+  <div id="end" hidden role="dialog" aria-modal="true" aria-labelledby="end-title"><div>
+    <i class="icon" id="end-cup"></i>
+    <h2 id="end-title">You saved the gardens</h2>
+    <p id="end-text"></p>
+    <button id="end-go">Stay in the Eternal Garden</button>
   </div></div>
   <b id="hint" hidden aria-hidden="true">Press!</b>
 
