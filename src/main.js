@@ -150,6 +150,29 @@ async function begin(steal) {
   playing = true; last = performance.now(); document.body.classList.remove('waiting'); $('start').hidden = true; $('farm').focus(); resize(); sound?.play('buy'); save();
 }
 
+// ---- keeping a farm as a file ----
+function files() {
+  const first = $('file-note').textContent, say = (text, ask = false) => { $('file-note').textContent = text; $('replace').hidden = !ask; };
+  let waiting = null;
+  $('export').onclick = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...game.s, savedAt: Date.now() })], { type: 'application/json' })), a = document.createElement('a'), d = new Date();
+    a.href = url; a.download = `bloomrush-farm-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    waiting = null; say('Saved. Look in your downloads.');
+  };
+  $('import').onclick = () => { $('file').value = ''; $('file').click(); };
+  $('file').onchange = async () => {
+    const f = $('file').files[0]; if (!f) return;
+    waiting = f.size < 1e6 ? readSave(await f.text().catch(() => '')) : null;
+    if (!waiting) say('That file is not a Bloomrush farm. Yours has not changed.');
+    else say(`This farm has ${waiting.owned.length} of 20 upgrades and ${Math.floor(waiting.coins).toLocaleString('en-US')} coins. It will replace the one you are playing.`, true);
+  };
+  $('replace').onclick = () => {
+    if (!waiting) return;
+    store.set(`${SAVE}.before-load`, JSON.stringify(game.s)); // one step back, in case it was a mistake
+    game = new Game(waiting, heard); waiting = null; view.arming = false; save(); say(first); ui.settings(false); ui.tell('Your farm is loaded. Welcome back!', 'pip-laugh'); sound?.play('buy');
+  };
+}
+
 async function boot() {
   document.body.classList.add('waiting');
   let art;
@@ -158,7 +181,7 @@ async function boot() {
   for (const [id, bus] of [['music', 'music'], ['effects', 'effects']]) { $(id).value = prefs[bus]; $(id).oninput = () => { prefs[bus] = +$(id).value; sound?.setVolume(bus, prefs[bus]); store.set(PREFS, JSON.stringify(prefs)); }; }
   $('calm').checked = prefs.calm; $('calm').onchange = () => { world.calmMotion = prefs.calm = $('calm').checked; store.set(PREFS, JSON.stringify(prefs)); };
   let sure = 0; $('restart').onclick = () => { if (Date.now() - sure > 4000) { sure = Date.now(); $('restart').textContent = 'Press again to lose this farm'; setTimeout(() => { $('restart').textContent = 'Start a new farm'; }, 4000); return; } game = new Game(newState((Math.random() * 2 ** 32) >>> 0), heard); view.arming = false; sure = 0; ui.settings(false); save(); };
-  pointer($('farm')); keys(); resize(); addEventListener('resize', resize); new ResizeObserver(() => resize()).observe($('dock'));
+  files(); pointer($('farm')); keys(); resize(); addEventListener('resize', resize); new ResizeObserver(() => resize()).observe($('dock'));
   addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   setInterval(() => { if (document.hidden) pass(performance.now()); }, 500);
   cover('Grow, guard and sell flowers. The garden never pauses.', store.get(SAVE) ? 'Continue' : 'Play', false);

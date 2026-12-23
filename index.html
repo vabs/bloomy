@@ -43,6 +43,13 @@
     <label>Effects <input type="range" id="effects" min="0" max="1" step="0.05"></label>
     <label class="check"><input type="checkbox" id="calm"> Less motion and no flashes</label>
     <p>The farm keeps running while this is open, unless you pause it.</p>
+    <div id="files">
+      <button id="export">Save farm to a file</button>
+      <button id="import">Load farm from a file</button>
+      <input type="file" id="file" accept=".json,application/json" hidden>
+      <p id="file-note" role="status">Your farm lives in this browser. Keep a file as a backup, or to move it to another device.</p>
+      <button id="replace" hidden>Replace my farm</button>
+    </div>
     <button id="restart">Start a new farm</button>
   </div>
 
