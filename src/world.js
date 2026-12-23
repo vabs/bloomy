@@ -96,7 +96,7 @@ export class World {
     };
     this.gardener = this.sprite('gardener', 300); this.jobTag = this.sprite('mark-water', 401);
     this.visitor = this.sprite('rabbit', 450); this.halo = this.sprite('glow', 449); this.halo.material.uniforms.tint.value.set(1, 0.85, 0.35, 0.7);
-    this.queen = this.sprite('queen-fly', 470); this.shade = this.sprite('dot', 97); this.queenAt = { x: 0, y: 6 }; this.hurt = 0;
+    this.queen = this.sprite('queen-fly', 470); this.shade = this.sprite('dot', 97); this.queenAt = { x: 0, y: 6 }; this.hurt = 0; this.frogs = Array.from({ length: 12 }, () => this.sprite('frog', 300));
     this.zone = Array.from({ length: 9 }, () => this.sprite('dot', 98));
     this.makeBits();
     this.skyMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -192,6 +192,17 @@ export class World {
     if (type === 'ignite') { this.burst('flame-small', at[0], at[1] + 0.2, 6, { size: 0.35, speed: 1.6, life: 0.5 }); this.shake = Math.max(this.shake, 0.4); }
     if (type === 'spared') { this.burst('sparkle', at[0], at[1] + 0.3, 8, { size: 0.4, speed: 2, life: 0.8 }); p.pop = 1; }
     if (type === 'snap') { this.burst('petals', plotX(d.at), plotY(d.at) + 0.6, 10, { size: 0.4, speed: 3, pull: -4, life: 0.8 }); this.bit('pitcher-bloom', at[0], at[1], { size: 1.3, life: 0.25, to: { x: plotX(d.at), y: plotY(d.at) + 0.5 } }); this.hurt = 0.6; this.shake = 0.8; }
+    if (type === 'flare') {
+      this.bit('flare', at[0], at[1], { size: 1, grow: 3.2, life: 0.45 }); this.bit('glow', at[0], at[1], { size: 5, life: 0.3, add: 1, tone: [1, 0.6, 0.25] }); this.burst('flame-small', at[0], at[1], 8, { size: 0.35, speed: 3, life: 0.5 });
+      for (const i of d.all) { this.bit('splash', plotX(i), plotY(i), { size: 0.7, grow: 0.8, life: 0.4 }); this.burst('ice', plotX(i), plotY(i), 3, { size: 0.35, speed: 2.4, pull: -7, life: 0.5 }); this.plots[i].pop = 1; }
+      this.hurt = 0.6; this.shake = 0.6;
+    }
+    if (type === 'freeze') { for (const i of d.all) this.burst('ice', plotX(i), plotY(i), 3, { size: 0.35, speed: 1.6, pull: -5, life: 0.5 }); this.shake = 0.35; }
+    if (type === 'frog-hop' || type === 'shoo' || type === 'frog-gone') { if (type === 'shoo') this.burst('dot', at[0], at[1], 6, { tone: [0.5, 0.85, 0.4], size: 0.12, speed: 2.4, pull: -7, life: 0.4 }); else this.bit('frog-leap', at[0], at[1], { size: 1, life: 0.45, to: d.to !== undefined ? { x: plotX(d.to), y: plotY(d.to) } : { x: at[0] < 0 ? -7 : 7, y: at[1] - 1 } }); }
+    if (type === 'frogs-land') for (const i of d.all) this.bit('frog-leap', plotX(i) + 1.5, plotY(i) + 2, { size: 1, life: 0.35, to: { x: plotX(i), y: plotY(i) } });
+    if (type === 'flood-rise') for (let c = 0; c < SIZE; c++) this.bit('floodwave', (c - 2) * PITCH, (2 - d.row) * PITCH - 0.2, { size: 1.1, vy: 0.5, life: 0.7 });
+    if (type === 'drain') for (const i of d.all) { this.bit('splash', plotX(i), plotY(i) - 0.1, { size: 0.9, grow: 0.7, life: 0.4 }); this.burst('dot', plotX(i), plotY(i), 6, { tone: [0.45, 0.78, 1], size: 0.11, speed: 2.4, pull: -9, life: 0.5 }); }
+    if (type === 'rain-call') { this.sky.rain = 1; for (let i = 0; i < 25; i++) { this.bit('splash', plotX(i), plotY(i) - 0.1, { size: 0.5, grow: 0.7, life: 0.5 }); this.plots[i].pop = 0.8; } this.bit('raincloud', 0, 2.6, { size: 3.4, life: 1.2 }); }
     if (type === 'munch') this.burst('dot', at[0], at[1] + 0.2, 9, { tone: [0.35, 0.65, 0.2], size: 0.14, speed: 2.4, pull: -7, life: 0.5 });
     if (type === 'queen-land') this.shake = 0.5;
     if (type === 'scorch') for (const i of d.all) this.burst('dot', plotX(i), plotY(i), 5, { tone: [1, 0.7, 0.3], size: 0.12, speed: 1.4, life: 0.6 });
@@ -212,13 +223,13 @@ export class World {
     this.shake = Math.max(0, this.shake - dt * 2.4); this.flash = Math.max(0, this.flash - dt * 5);
     this.field.material.uniforms.grey.value += (0.18 + 0.47 * (1 - s.owned.length / game.shop.length) - this.field.material.uniforms.grey.value) * Math.min(1, dt * 2);
 
-    const e = s.event, frosty = e?.kind === 'frost', stormy = e?.kind === 'storm' || frosty, dryPlot = s.garden === 2 ? 'plot-sand' : 'plot-dry';
+    const e = s.event, frosty = e?.kind === 'frost', stormy = e?.kind === 'storm' || frosty, dryPlot = [0, 'plot-dry', 'plot-sand', 'plot-swamp'][s.garden], marks = s.warden?.phase === 'fight' ? s.warden.marks ?? [] : [];
     if (this.field.material.uniforms.map.value !== this.art.fields[s.garden]) this.field.material.uniforms.map.value = this.art.fields[s.garden];
     for (let i = 0; i < this.plots.length; i++) {
       const v = this.plots[i], p = s.plots[i], a = p.plant, x = plotX(i), y = plotY(i), open = game.open(i);
       v.soil.visible = open || game.landLevel > 2 || Math.abs(colOf(i) - 2) < 3;
       const target = stormy && e.targets.includes(i) && !p.cover;
-      this.show(v.soil, !open ? 'plot-locked' : p.ash > 0 ? 'plot-burnt' : target && blink > 0.35 ? (frosty ? 'plot-frozen' : 'plot-bolt') : a?.parch > 0 ? 'plot-parched' : a && !a.dry || game.has('sprinkler') ? 'plot-wet' : dryPlot);
+      this.show(v.soil, !open ? 'plot-locked' : p.ash > 0 ? 'plot-burnt' : game.flooded(i) ? 'plot-flooded' : p.ice || (marks.includes(i) && blink > 0.35) ? 'plot-frozen' : target && blink > 0.35 ? (frosty ? 'plot-frozen' : 'plot-bolt') : a?.parch > 0 ? 'plot-parched' : a && !a.dry || game.has('sprinkler') ? 'plot-wet' : dryPlot);
       this.put(v.soil, x, y - 0.72, 1.46); this.tint(v.soil, 1, 1, 1, open ? 1 : 0.5);
       v.ring.visible = false;
 
@@ -231,41 +242,51 @@ export class World {
         v.plant.position.set(x, y - 0.48, 0); v.plant.scale.set(sp[4] * grown * (1 - k), sp[5] * grown * (1 + k), 1); v.plant.visible = true;
         const u = v.plant.material.uniforms, wind = stormy ? 0.13 : 0.035;
         u.sway.value = calm ? 0 : Math.sin(t * (stormy ? 5 : 1.6) + i * 1.7) * wind;
-        const d = a.dry ? 0.78 : 1 - dying * 0.3; this.tint(v.plant, a.dry ? 0.92 : 1 - dying * 0.12, d, a.dry ? 0.7 : 1 - dying * 0.4);
+        const d = a.dry ? 0.78 : 1 - dying * 0.3; this.tint(v.plant, a.dry ? 0.92 : 1 - dying * 0.12, d, a.dry ? 0.7 : 1 - dying * 0.4); if (game.flooded(i)) this.tint(v.plant, 0.55, 0.75, 1, 0.8 + 0.2 * blink);
         u.flash.value = v.pop > 0.75 ? (v.pop - 0.75) * 2 : 0;
       } else v.plant.visible = false;
 
-      v.cover.visible = !!p.cover;
+      v.cover.visible = !!p.cover || p.ice;
+      if (p.ice) { this.show(v.cover, 'iceblock'); this.put(v.cover, x, y - 0.7, 1.35); this.tint(v.cover, 1, 1, 1, 0.8); }
       if (p.cover) { this.show(v.cover, `cover-${p.cover}`); this.put(v.cover, x, y - 0.66, 1.56); this.tint(v.cover, 1, 1, 1, 0.94); }
       v.fire.visible = !!p.fire;
       if (p.fire) { const f = 1 + (calm ? 0 : Math.sin(t * 14 + i) * 0.1); this.put(v.fire, x, y - 0.55, 1.15); v.fire.scale.y *= f; if (Math.random() < dt * 5) this.bit('smoke', x, y + 0.7, { size: 0.4, vy: 1.1, vx: 0.3, grow: 0.5, life: 0.9, alpha: 0.6 }); }
 
       const warnFire = e?.kind === 'fire' && e.phase === 'warn' && e.targets.includes(i);
-      const mark = warnFire ? 'flame-small' : target && e.phase === 'warn' ? (frosty ? 'frostcloud' : 'cloud') : game.canSnap(i) ? 'sparkle' : a?.dry && !p.fire ? 'mark-water' : null;
+      const mark = warnFire ? 'flame-small' : target && e.phase === 'warn' ? (frosty ? 'frostcloud' : 'cloud') : marks.includes(i) ? 'ice' : game.canSnap(i) || game.canFlare(i) ? 'sparkle' : a?.dry && !p.fire ? 'mark-water' : null;
       v.mark.visible = !!mark;
       if (mark) {
         this.show(v.mark, mark);
         const bob = calm ? 0 : Math.sin(t * 4 + i) * 0.05, tall = a ? this.art.sprites[`${a.kind}-${STAGE_NAME[a.stage]}`][5] * 1.42 : 0.6;
-        if (mark === 'sparkle') this.put(v.mark, x, y + 0.5 + bob * 2, 0.75); else if (mark === 'cloud' || mark === 'frostcloud') this.put(v.mark, x, y + 0.42 + bob, 0.95); else if (mark === 'flame-small') this.put(v.mark, x + 0.4, y - 0.5, 0.5 + 0.25 * blink); else this.put(v.mark, x + 0.42, y - 0.42 + Math.min(tall, 0.85) + bob, a?.parch > 0 ? 0.36 + 0.16 * blink : 0.3);
+        if (mark === 'sparkle') this.put(v.mark, x, y + 0.5 + bob * 2, 0.75); else if (mark === 'ice') this.put(v.mark, x, y + 0.3 + bob, 0.6); else if (mark === 'cloud' || mark === 'frostcloud') this.put(v.mark, x, y + 0.42 + bob, 0.95); else if (mark === 'flame-small') this.put(v.mark, x + 0.4, y - 0.5, 0.5 + 0.25 * blink); else this.put(v.mark, x + 0.42, y - 0.42 + Math.min(tall, 0.85) + bob, a?.parch > 0 ? 0.36 + 0.16 * blink : 0.3);
       }
     }
 
     const { hive, stall, sprinkler } = this.props;
     for (const [m, on] of [[hive, game.has('hive')], [stall, game.has('stall')], [sprinkler, game.has('sprinkler')]]) m.visible = on && m.userData.fits;
-    this.drawQueen(s.warden, t, dt); this.drawVisitor(s.visitor, t, dt); this.drawGardener(s.gardener, t); this.drawCursor(game, ui, t); this.drawWeather(game, dt); this.moveBits(dt);
+    this.drawWarden(game, t, dt); this.drawFrogs(s, t); this.drawVisitor(s.visitor, t, dt); this.drawGardener(s.gardener, t); this.drawCursor(game, ui, t); this.drawWeather(game, dt); this.moveBits(dt);
     this.gl.render(this.scene, this.camera);
   }
 
-  drawQueen(w, t, dt) {
+  drawFrogs(s, t) {
+    const list = s.event?.kind === 'frogs' && s.event.phase === 'hit' ? s.event.frogs : [];
+    this.frogs.forEach((m, n) => {
+      const f = list[n]; m.visible = !!f; if (!f) return;
+      const near = 1 - Math.max(0, f.t) / 8, shake = near > 0.6 && !this.calmMotion ? Math.sin(t * 40) * 0.03 : 0;
+      this.put(m, plotX(f.i) + shake, plotY(f.i) - 0.2, 0.95 + near * 0.2); m.scale.y *= 1 + (this.calmMotion ? 0 : Math.sin(t * 5 + n) * 0.05); m.renderOrder = 100 + rowOf(f.i) * 20 + 39; this.tint(m, 1, 1 - near * 0.35, 1 - near * 0.35);
+    });
+  }
+  drawWarden(game, t, dt) {
+    const w = game.s.warden, widow = game.place.warden === 'widow', who = widow ? 'widow' : 'queen';
     const m = this.queen, here = w && w.phase !== 'away'; m.visible = !!here; this.shade.visible = false; for (const z of this.zone) z.visible = false;
     if (!here) { this.queenAt = { x: 0, y: 6.5 }; return; }
-    const calm = this.calmMotion, down = w.phase === 'fight' && w.mode === 'land', aim = w.phase === 'fight' && w.mode === 'mark', at = this.queenAt, asleep = w.phase === 'calm';
+    const calm = this.calmMotion, down = !widow && w.phase === 'fight' && w.mode === 'land', aim = !widow && w.phase === 'fight' && w.mode === 'mark', at = this.queenAt, asleep = w.phase === 'calm';
     this.hurt = Math.max(0, this.hurt - dt);
-    const goal = asleep ? { x: 5, y: 2.1 } : down ? { x: plotX(w.at), y: plotY(w.at) - 0.35 } : w.phase === 'waking' ? { x: Math.sin(t) * 1.5, y: 5.4 - 2.6 * (1 - w.t / QUEEN.wake) }
+    const goal = asleep ? { x: 5, y: 2.1 } : down ? { x: plotX(w.at), y: plotY(w.at) - 0.35 } : w.phase === 'waking' ? { x: Math.sin(t) * 1.5, y: 5.4 - 2.6 * (1 - w.t / QUEEN.wake) } : widow ? { x: calm ? 0 : Math.sin(t * 0.7) * 2.4, y: 2.75 + (calm ? 0 : Math.sin(t * 1.9) * 0.15) }
       : { x: (aim ? plotX(w.at) * 0.6 : 0) + (calm ? 0 : Math.sin(t * 1.3) * 1.8), y: 2.5 + (calm ? 0 : Math.sin(t * 2.7) * 0.35) };
     const k = 1 - Math.exp(-dt * (down ? 9 : 3)); at.x += (goal.x - at.x) * k; at.y += (goal.y - at.y) * k;
-    this.show(m, asleep ? 'queen-calm' : this.hurt > 0 ? 'queen-hurt' : down ? 'queen-eat' : 'queen-fly');
-    const beat = calm ? 0 : Math.sin(t * (down ? 12 : 22)) * 0.04, size = asleep ? 1.7 : 2.3;
+    this.show(m, asleep ? `${who}-calm` : this.hurt > 0 ? `${who}-hurt` : widow ? (w.mode === 'mark' ? 'widow-cast' : 'widow-weave') : down ? 'queen-eat' : 'queen-fly');
+    const beat = calm ? 0 : Math.sin(t * (widow ? 3 : down ? 12 : 22)) * 0.04, size = asleep ? 1.7 : 2.3;
     this.put(m, at.x + (this.hurt > 0 && !calm ? Math.sin(t * 70) * 0.08 : 0), at.y, size); m.scale.y *= 1 + beat; m.material.uniforms.flash.value = this.hurt > 0.45 ? 0.6 : 0; m.renderOrder = down ? 100 + rowOf(w.at) * 20 + 39 : 470;
     if (aim || down) { // her shadow, and the ring of plots where a pitcher plant can reach her
       const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(t * 8); this.zone.forEach((z, n) => {
@@ -274,7 +295,8 @@ export class World {
       });
     }
     if (asleep && Math.random() < dt * 0.8) this.bit('petals', at.x + 0.5, at.y + 1.2, { size: 0.3, vy: 0.5, vx: 0.2, life: 1.6 });
-    if (w.phase === 'fight' && w.hits >= 8 && Math.random() < dt * 4) this.bit('locust', this.home.x - 6, (Math.random() - 0.4) * 6, { size: 0.45, vx: 5, vy: Math.random() - 0.5, life: 2.6 });
+    if (widow && !asleep && Math.random() < dt * 5) this.bit('ice', at.x + (Math.random() - 0.5) * 2, at.y, { size: 0.22, vy: -1.2, life: 1.4, alpha: 0.8 });
+    if (!widow && w.phase === 'fight' && w.hits >= 8 && Math.random() < dt * 4) this.bit('locust', this.home.x - 6, (Math.random() - 0.4) * 6, { size: 0.45, vx: 5, vy: Math.random() - 0.5, life: 2.6 });
   }
 
   /** Where a golden visitor is on the farm right now. */
@@ -325,8 +347,8 @@ export class World {
   drawWeather(game, dt) {
     const e = game.s.event, k = this.sky, near = e ? 1 - Math.max(0, e.t) / e.length : 0, ease = (key, to, rate = 2) => { k[key] += (to - k[key]) * Math.min(1, dt * rate); };
     ease('storm', e?.kind === 'storm' ? (e.phase === 'warn' ? 0.25 + near * 0.5 : 1) : e?.kind === 'rain' ? 0.12 : game.fighting ? 0.22 : 0);
-    ease('frost', e?.kind === 'frost' ? (e.phase === 'warn' ? 0.3 + near * 0.5 : 1) : 0);
-    ease('rain', e?.kind === 'storm' ? (e.phase === 'warn' ? near * 0.5 : 1) : e?.kind === 'rain' ? 0.7 : 0);
+    ease('frost', e?.kind === 'frost' ? (e.phase === 'warn' ? 0.3 + near * 0.5 : 1) : game.fighting && game.place.warden === 'widow' ? 0.45 : 0);
+    ease('rain', e?.kind === 'storm' ? (e.phase === 'warn' ? near * 0.5 : 1) : e?.kind === 'rain' ? 0.7 : e?.kind === 'flood' ? 0.45 : 0);
     ease('fire', e?.kind === 'fire' ? (e.phase === 'warn' ? 0.35 + near * 0.35 : 0.75) : 0, 4); ease('warm', e?.kind === 'heat' ? 1.2 + near * 2 : e?.kind === 'bees' || game.s.swarm > 0 ? 1 : game.s.visitor?.kind === 'sun' ? 1.6 : 0);
     if (e?.kind === 'fire' && e.targets.length) k.fireSide = colOf(e.targets[0]) > 2 ? 1 : 0;
     if ((e?.kind === 'bees' || game.s.swarm > 0) && Math.random() < dt * 5) this.bit('pip-happy', this.home.x - 6, (Math.random() - 0.5) * 6, { size: 0.55, vx: 4 + Math.random() * 2, vy: (Math.random() - 0.5) * 1.5, life: 3 });

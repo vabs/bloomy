@@ -1,10 +1,11 @@
 // Everything around the farm: coin jar, shop, basket, seeds, tools, Pip's tips. Reads the game, never changes it.
 import { Jar } from './jar.js';
-import { FLOWERS, GARDENS, SUNROOM, QUEEN, BLOOM, POLLINATE_COOLDOWN, QUALITY } from './config.js';
+import { FLOWERS, GARDENS, SUNROOM, RAIN_CALL, BLOOM, POLLINATE_COOLDOWN, QUALITY } from './config.js';
 
 const $ = id => document.getElementById(id);
 const whole = n => Math.floor(n + 1e-6).toLocaleString('en-US');
 const GROUP = { soil: 'Soil', harvest: 'Harvest', coins: 'Coins' };
+const WARDEN = { queen: 'Locust Queen', widow: 'Frost Widow' }, PIPS = 12;
 const JOB_NAME = { water: 'Watering', plant: 'Planting', harvest: 'Harvesting' };
 const set = (el, key, v) => { if (el[key] !== v) el[key] = v; };
 
@@ -13,17 +14,17 @@ export class UI {
     this.art = art; this.on = on; this.tab = 'shop'; this.say = null; this.sayFor = 0; this.basketKey = '';
     this.jar = new Jar($('jar-art')); this.money = 0; this.icon($('job').querySelector('.icon'), 'gardener', 52); this.icon($('power').querySelector('.icon'), 'power-pollinate', 54);
     this.garden = 0;
-    $('hits').innerHTML = '<i></i>'.repeat(QUEEN.hits);
+    $('hits').innerHTML = '<i></i>'.repeat(PIPS);
     $('seeds').innerHTML = Object.entries(FLOWERS).map(([f, d]) => `<button role="radio" data-seed="${f}"><i class="icon"></i><span></span></button>`).join('');
-    for (const f in FLOWERS) this.icon(document.querySelector(`[data-seed=${f}] .icon`), f === 'pitcher' ? 'pitcher-bag' : `seed-${f}`, 38);
-    $('room').innerHTML = `<button id="fly"></button><div class="view"><i class="icon"></i></div><p class="lead"></p>${SUNROOM.map(u => `<button class="item" data-room="${u.id}"><i class="icon"></i><span><b>${u.name}</b><small>${u.text}</small></span><span class="cost"><i class="icon" data-coin="20"></i><span></span></span></button>`).join('')}`;
+    for (const f in FLOWERS) this.icon(document.querySelector(`[data-seed=${f}] .icon`), FLOWERS[f].counter ? `${f}-bag` : `seed-${f}`, 38);
+    $('room').innerHTML = `<button id="fly"></button><div class="view"><i class="icon"></i><i class="icon"></i></div><p class="lead"></p>${[...SUNROOM].sort((a, b) => b.garden - a.garden).map(u => `<button class="item" data-room="${u.id}"><i class="icon"></i><span><b>${u.name}</b><small>${u.text}</small></span><span class="cost"><i class="icon" data-coin="20"></i><span></span></span></button>`).join('')}`;
     for (const u of SUNROOM) this.icon(this.roomItem(u.id).querySelector('.icon'), u.icon, 44);
-    this.icon($('room').querySelector('.view .icon'), 'queen-calm', 92);
+    const [one, two] = $('room').querySelectorAll('.view .icon'); this.icon(one, 'queen-calm', 84); this.icon(two, 'widow-calm', 74); this.icon($('power2').querySelector('.icon'), 'power-rain', 54);
     for (const c of document.querySelectorAll('[data-coin]')) this.icon(c, 'coin', +c.dataset.coin);
     document.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
       if (d.buy) on.buy(d.buy); else if (d.seed) on.seed(d.seed); else if (d.line) on.sell(d.line); else if (d.room) on.room(d.room); else if (b.id === 'fly') on.fly();
-      else if (b.id === 'sell') on.sell(); else if (b.id === 'power') on.power();
+      else if (b.id === 'sell') on.sell(); else if (b.id === 'power') on.power(); else if (b.id === 'power2') on.rain();
       else if (['tab-shop', 'tab-basket', 'tab-room'].includes(b.id)) { this.open(b.id.slice(4)); on.click(); }
       else if (b.id === 'fold') this.fold(); else if (b.id === 'job') on.job(); else if (b.id === 'pause') on.pause(); else if (b.id === 'gear') { this.settings(); on.click(); }
     });
@@ -95,7 +96,7 @@ export class UI {
       el.querySelector('small').textContent = state === 'locked' ? `Needs ${game.shop.find(x => x.id === u.needs).name.toLowerCase()} first` : u.text;
     }
     set($('shop-count'), 'textContent', `${s.owned.length}/20`);
-    const done = $('shop').querySelector('.empty'); done.hidden = s.owned.length < game.shop.length; set(done, 'textContent', game.calmed ? 'Everything here is bought. The Sunroom is open!' : game.place.warden ? 'Everything here is bought. Calm the Locust Queen to open the Sunroom.' : 'Everything here is bought. The next garden is still being built.');
+    const done = $('shop').querySelector('.empty'); done.hidden = s.owned.length < game.shop.length; set(done, 'textContent', game.calmed ? 'Everything here is bought. The Sunroom is open!' : game.place.warden ? `Everything here is bought. Calm the ${WARDEN[game.place.warden]} to open the Sunroom.` : 'Everything here is bought. The next garden is still being built.');
     this.drawRoom(game);
 
     const lines = Object.entries(s.basket), count = lines.reduce((n, [, k]) => n + k, 0), sell = $('sell');
@@ -107,6 +108,7 @@ export class UI {
     const bees = s.room.includes('bees'), called = bees ? 'Bee Swarm' : 'Quick Pollinate'; this.icon(power.querySelector('.icon'), bees ? 'power-bees' : 'power-pollinate', 54);
     power.classList.toggle('armed', view.arming || s.swarm > 0); power.querySelector('.wipe').style.height = `${100 * s.pollinate / POLLINATE_COOLDOWN}%`; set(power.querySelector('b'), 'textContent', wait || '');
     set(power, 'title', bees ? 'Bee Swarm: everything grows twice as fast for 8 s (1)' : 'Quick Pollinate: one plant blooms at once (1)'); power.setAttribute('aria-label', wait ? `${called}, ready in ${wait} seconds` : `${called}, ready`);
+    const rain = $('power2'), dryFor = Math.ceil(s.rainWait); set(rain, 'hidden', !s.room.includes('rain')); rain.querySelector('.wipe').style.height = `${100 * s.rainWait / RAIN_CALL.cooldown}%`; set(rain.querySelector('b'), 'textContent', dryFor || ''); rain.setAttribute('aria-label', dryFor ? `Rain Caller, ready in ${dryFor} seconds` : 'Rain Caller, ready');
     set($('job').querySelector('b'), 'textContent', JOB_NAME[s.gardener.job]);
     this.drawBanner(game);
 
@@ -116,12 +118,14 @@ export class UI {
 
   drawRoom(game) {
     const { s } = game, open = game.calmed; if (!open && this.tab === 'room') this.open('shop'); set($('tab-room'), 'hidden', !open); if (!open) return;
+    $('room').querySelectorAll('.view .icon')[1].hidden = s.garden < 2; const key = SUNROOM.find(u => u.id === game.place.power);
     for (const u of SUNROOM) {
+      set(this.roomItem(u.id), 'hidden', u.garden > s.garden); if (u.garden > s.garden) continue;
       const el = this.roomItem(u.id), state = game.canRoom(u.id), text = state === 'owned' ? 'Yours' : whole(game.roomPrice(u.id));
       el.className = `item ${state === 'owned' ? 'kept' : state}`; el.setAttribute('aria-disabled', state !== 'yes'); set(el.querySelector('.cost span'), 'textContent', text); set(el.querySelector('.cost .icon'), 'hidden', state === 'owned');
     }
     const fly = $('fly'), next = GARDENS[s.garden + 1]; set(fly, 'disabled', !game.canFly);
-    set(fly, 'textContent', this.sure ? `Leave with ${whole(Math.min(s.coins, game.jar))} coins?` : game.canFly ? `Fly to the ${next.name}` : next ? `Buy Bee Swarm to fly to the ${next.name}` : 'The next garden is still being built');
+    set(fly, 'textContent', this.sure ? `Leave with ${whole(Math.min(s.coins, game.jar))} coins?` : game.canFly ? `Fly to the ${next.name}` : next ? `Buy ${key.name} to fly to the ${next.name}` : 'The next garden is still being built');
     set($('room').querySelector('.lead'), 'textContent', `What you buy here is yours for the whole game. When you fly on, you also keep the coins in your jar. The shop and the farm start fresh.`);
   }
 
@@ -139,10 +143,10 @@ export class UI {
   drawBanner(game) {
     const w = game.s.warden, queen = w && w.phase !== 'calm' && !(w.phase === 'away' && game.s.event), e = game.s.event, el = $('banner'); set(el, 'hidden', !e && !queen); set($('hits'), 'hidden', !queen || w.phase !== 'fight'); if (!e && !queen) return;
     if (queen) {
-      const s = Math.max(0, Math.ceil(w.t)), [title, text] = w.phase === 'waking' ? [`Locust Queen in ${s} s`, 'Plant one daisy. Put pitcher plants around it'] : w.phase === 'away' ? [`She returns in ${s} s`, 'Earn some coins and get ready']
+      const s = Math.max(0, Math.ceil(w.t)), ice = game.place.warden === 'widow', name = WARDEN[game.place.warden], [title, text] = ice ? (w.phase === 'waking' ? [`${name} in ${s} s`, 'Spread fire lilies around the field'] : w.phase === 'away' ? [`She returns in ${s} s`, 'Earn some coins and get ready'] : [`${name}, ${s} s left`, game.s.plots.some((p, i) => game.canFlare(i)) ? 'Press a blooming fire lily beside the ice!' : w.mode === 'mark' ? 'The marked plots are about to freeze' : 'Plant fire lilies. Ice cannot touch them']) : w.phase === 'waking' ? [`Locust Queen in ${s} s`, 'Plant one daisy. Put pitcher plants around it'] : w.phase === 'away' ? [`She returns in ${s} s`, 'Earn some coins and get ready']
         : [`Locust Queen, ${s} s left`, w.mode === 'land' ? 'Press blooming pitcher plants beside her!' : w.mode === 'mark' ? 'She is about to land on the red plot' : 'She lands on daisies. Surround one with pitchers'];
-      this.icon($('banner-icon'), w.phase === 'fight' && w.mode === 'land' ? 'queen-eat' : 'queen-fly', 52); set($('banner-title'), 'textContent', title); set($('banner-text'), 'textContent', text); set(el, 'className', 'queen');
-      [...$('hits').children].forEach((h, k) => h.classList.toggle('on', k < w.hits)); return;
+      this.icon($('banner-icon'), ice ? (w.mode === 'mark' ? 'widow-cast' : 'widow-weave') : w.phase === 'fight' && w.mode === 'land' ? 'queen-eat' : 'queen-fly', 52); set($('banner-title'), 'textContent', title); set($('banner-text'), 'textContent', text); set(el, 'className', ice ? 'frost' : 'queen');
+      [...$('hits').children].forEach((h, k) => h.classList.toggle('on', k < Math.floor(w.hits / game.wardenRules.hits * PIPS + 1e-6))); return;
     }
     const t = Math.max(0, Math.ceil(e.t)), warn = e.phase === 'warn', n = e.targets.length;
     const [icon, title, text] = {
@@ -150,6 +154,8 @@ export class UI {
       fire: ['flame', warn ? `Fire in ${t} s` : 'Fire!', warn ? 'Press the smoking plot to stop it' : 'Press burning plots before it spreads'],
       frost: ['frostcloud', warn ? `Frost in ${t} s` : 'Frost!', warn ? (n ? `Press the marked ${n === 1 ? 'plant' : 'plants'} to keep ${n === 1 ? 'it' : 'them'} warm` : 'No plants in danger') : 'Ice is falling'],
       heat: ['heatwave', warn ? `Heat wave in ${t} s` : 'Heat wave!', warn ? 'Young plants will dry out. Get ready to water' : 'Water the dried plants before they die'],
+      flood: ['floodwave', warn ? `Flood in ${t} s` : 'Flood!', warn ? 'Water will climb from the bottom row' : 'Press a flooded row to drain it'],
+      frogs: ['frog', warn ? `Frogs in ${t} s` : 'Frogs!', warn ? 'They are eyeing your flowers' : 'Press the frogs before they eat'],
       rain: ['raincloud', 'Gentle rain', 'Every plant is watered'], bees: ['pip-happy', 'Bee visit', 'Plants grow faster'],
     }[e.kind];
     this.icon($('banner-icon'), icon, 44); set($('banner-title'), 'textContent', title); set($('banner-text'), 'textContent', text); set(el, 'className', e.kind);
@@ -160,6 +166,7 @@ export class UI {
     const { s } = game, st = s.stats, plants = s.plots.filter(p => p.plant).map(p => p.plant);
     const line = (text, face = 'pip-happy') => ({ text, face });
     if (view.arming) return line('Pick a plant and it will bloom at once.');
+    if (game.fighting && game.place.warden === 'widow') return line('Fire lilies melt ice on every plot around them. Wait for a few frozen plots, then press!', 'pip-scared');
     if (game.fighting) return line(game.s.plots.some(p => p.plant?.kind === game.free) ? 'She can\'t resist that daisy! Put pitcher plants on the plots around it.' : 'Plant a daisy as bait. She always lands on daisies.', 'pip-scared');
     if (!st.planted) return line('Hi, I\'m Pip! Press an empty plot to plant a daisy. The seeds are free.');
     if (st.planted < 3 && plants.some(p => p.dry)) return line('A blue drop means thirsty. Press to water it. The Gardener helps, one plant at a time.');
