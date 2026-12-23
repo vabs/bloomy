@@ -223,7 +223,7 @@ export class World {
     this.shake = Math.max(0, this.shake - dt * 2.4); this.flash = Math.max(0, this.flash - dt * 5);
     this.field.material.uniforms.grey.value += (0.18 + 0.47 * (1 - s.owned.length / game.shop.length) - this.field.material.uniforms.grey.value) * Math.min(1, dt * 2);
 
-    const e = s.event, frosty = e?.kind === 'frost', stormy = e?.kind === 'storm' || frosty, dryPlot = [0, 'plot-dry', 'plot-sand', 'plot-swamp'][s.garden], marks = s.warden?.phase === 'fight' ? s.warden.marks ?? [] : [];
+    const plan = game.fighting ? game.plan : null, e = s.event, frosty = e?.kind === 'frost', stormy = e?.kind === 'storm' || frosty, dryPlot = [0, 'plot-dry', 'plot-sand', 'plot-swamp'][s.garden], marks = s.warden?.phase === 'fight' ? s.warden.marks ?? [] : [];
     if (this.field.material.uniforms.map.value !== this.art.fields[s.garden]) this.field.material.uniforms.map.value = this.art.fields[s.garden];
     for (let i = 0; i < this.plots.length; i++) {
       const v = this.plots[i], p = s.plots[i], a = p.plant, x = plotX(i), y = plotY(i), open = game.open(i);
@@ -244,6 +244,9 @@ export class World {
         u.sway.value = calm ? 0 : Math.sin(t * (stormy ? 5 : 1.6) + i * 1.7) * wind;
         const d = a.dry ? 0.78 : 1 - dying * 0.3; this.tint(v.plant, a.dry ? 0.92 : 1 - dying * 0.12, d, a.dry ? 0.7 : 1 - dying * 0.4); if (game.flooded(i)) this.tint(v.plant, 0.55, 0.75, 1, 0.8 + 0.2 * blink);
         u.flash.value = v.pop > 0.75 ? (v.pop - 0.75) * 2 : 0;
+      } else if (plan?.has(i)) { // a see-through plant: press here
+        const name = `${plan.get(i)}-bloom`, sp = this.art.sprites[name]; this.show(v.plant, name); v.plant.material.uniforms.sway.value = 0; v.plant.material.uniforms.flash.value = 0;
+        v.plant.position.set(x, y - 0.48, 0); v.plant.scale.set(sp[4] * 1.3, sp[5] * 1.3, 1); v.plant.visible = true; this.tint(v.plant, 1, 1, 1, 0.5 + 0.3 * blink);
       } else v.plant.visible = false;
 
       v.cover.visible = !!p.cover || p.ice;

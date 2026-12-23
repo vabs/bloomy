@@ -6,6 +6,12 @@ const $ = id => document.getElementById(id);
 const whole = n => Math.floor(n + 1e-6).toLocaleString('en-US');
 const GROUP = { soil: 'Soil', harvest: 'Harvest', coins: 'Coins' };
 const WARDEN = { queen: 'Locust Queen', widow: 'Frost Widow' }, PIPS = 12;
+const HOWTO = {
+  queen: { title: 'How to calm the Locust Queen', foot: 'See-through plants show you where to plant. Just press them.', steps: [
+    ['daisy-bloom', 'Plant one daisy. She always lands on daisies.'], ['pitcher-bloom', 'Put pitcher plants all around it. They bloom in 6 seconds.'], ['queen-eat', 'When she lands, press the blooming pitcher plants beside her. 12 bites calm her.']] },
+  widow: { title: 'How to calm the Frost Widow', foot: 'See-through plants show you where to plant. Just press them.', steps: [
+    ['firelily-bloom', 'Plant fire lilies across the field. She cannot freeze them.'], ['iceblock', 'She freezes the marked plots. Let a few freeze around a lily.'], ['flare', 'Press the blooming lily. It melts all the ice around it. Melt 30 plots to calm her.']] },
+};
 const JOB_NAME = { water: 'Watering', plant: 'Planting', harvest: 'Harvesting' };
 const set = (el, key, v) => { if (el[key] !== v) el[key] = v; };
 
@@ -26,7 +32,7 @@ export class UI {
       if (d.buy) on.buy(d.buy); else if (d.seed) on.seed(d.seed); else if (d.line) on.sell(d.line); else if (d.room) on.room(d.room); else if (b.id === 'fly') on.fly();
       else if (b.id === 'sell') on.sell(); else if (b.id === 'power') on.power(); else if (b.id === 'power2') on.rain();
       else if (['tab-shop', 'tab-basket', 'tab-room'].includes(b.id)) { this.open(b.id.slice(4)); on.click(); }
-      else if (b.id === 'fold') this.fold(); else if (b.id === 'job') on.job(); else if (b.id === 'pause') on.pause(); else if (b.id === 'gear') { this.settings(); on.click(); }
+      else if (b.id === 'fold') this.fold(); else if (b.id === 'job') on.job(); else if (b.id === 'pause') on.pause(); else if (b.id === 'how') on.how(true); else if (b.id === 'howto-go') on.how(false); else if (b.id === 'gear') { this.settings(); on.click(); }
     });
   }
   /** Redraws the shop and seed prices for the garden being played. */
@@ -53,6 +59,20 @@ export class UI {
     this.on.layout();
   }
   fold() { const f = $('panel').classList.toggle('folded'); $('fold').setAttribute('aria-label', f ? 'Open panel' : 'Fold panel'); this.on.layout(); }
+  /** The picture card for a boss. The game waits while it is open. */
+  howto(who) {
+    $('howto').hidden = !who; if (!who) return;
+    const h = HOWTO[who]; $('howto-title').textContent = h.title; $('howto-foot').textContent = h.foot;
+    $('howto-steps').innerHTML = h.steps.map(([, text]) => `<li><i class="icon"></i><span>${text}</span></li>`).join('');
+    $('howto-steps').querySelectorAll('.icon').forEach((el, n) => this.icon(el, h.steps[n][0], 76)); $('howto-go').focus();
+  }
+  /** "Press!" bounces over the plant to use, until the player has clearly got it. */
+  drawHint(game, view) {
+    let best = -1, most = 0;
+    if (game.fighting && !view.reading && game.s.warden.hits < game.wardenRules.hits / 2) game.s.plots.forEach((_, i) => { const n = game.canSnap(i) ? 1 : game.canFlare(i) ? game.iceBeside(i) : 0; if (n > most) { most = n; best = i; } });
+    set($('hint'), 'hidden', best < 0); if (best < 0) return;
+    const at = this.on.spot(best); $('hint').style.left = `${at.x}px`; $('hint').style.top = `${at.y}px`;
+  }
   settings(show = $('settings').hidden) { $('settings').hidden = !show; $('gear').setAttribute('aria-expanded', show); }
 
   /** The part of the window the farm may use, in pixels. */
@@ -110,7 +130,7 @@ export class UI {
     set(power, 'title', bees ? 'Bee Swarm: everything grows twice as fast for 8 s (1)' : 'Quick Pollinate: one plant blooms at once (1)'); power.setAttribute('aria-label', wait ? `${called}, ready in ${wait} seconds` : `${called}, ready`);
     const rain = $('power2'), dryFor = Math.ceil(s.rainWait); set(rain, 'hidden', !s.room.includes('rain')); rain.querySelector('.wipe').style.height = `${100 * s.rainWait / RAIN_CALL.cooldown}%`; set(rain.querySelector('b'), 'textContent', dryFor || ''); rain.setAttribute('aria-label', dryFor ? `Rain Caller, ready in ${dryFor} seconds` : 'Rain Caller, ready');
     set($('job').querySelector('b'), 'textContent', JOB_NAME[s.gardener.job]);
-    this.drawBanner(game);
+    this.drawBanner(game); this.drawHint(game, view); set($('how'), 'hidden', !game.fighting);
 
     this.sayFor -= dt; const line = view.paused ? { text: 'Paused. Read as long as you like. You can still buy and sell.', face: 'pip-sleep' } : this.sayFor > 0 ? this.say : this.tip(game, view);
     set($('pip'), 'hidden', !line); if (line) { set($('pip-text'), 'textContent', line.text); this.icon($('pip-face'), line.face, 50); }

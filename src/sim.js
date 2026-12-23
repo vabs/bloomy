@@ -67,6 +67,21 @@ export class Game {
   flooded(i) { const e = this.s.event; return e?.kind === 'flood' && e.phase === 'hit' && e.targets.includes(rowOf(i)); }
   frogAt(i) { const e = this.s.event; return e?.kind === 'frogs' && e.phase === 'hit' ? e.frogs.find(f => f.i === i) : undefined; }
 
+  /**
+   * Where to plant while a boss is being learned: plot -> flower. It goes quiet once a third of the fight is won.
+   * Pressing one of these plots plants the flower shown, whichever seed is chosen.
+   */
+  get plan() {
+    const plan = new Map(), { s } = this, w = s.warden;
+    if (!this.fighting || w.hits >= this.wardenRules.hits / 3) return plan;
+    const want = (i, kind) => { const p = s.plots[i]; if (this.open(i) && !p.ice && p.plant?.kind !== kind && !(p.plant?.stage >= BLOOM) && this.canPlant(kind)) plan.set(i, kind); };
+    if (this.place.warden === 'widow') { for (const i of [6, 8, 16, 18, 12, 2, 10, 14]) if (!(w.marks.includes(i) && w.m < 0.4)) want(i, 'firelily'); return plan; }
+    const bait = s.plots.findIndex(p => p.plant?.kind === this.free), at = bait >= 0 ? bait : w.mode === 'fly' ? 12 : w.at;
+    if (bait < 0 && w.mode !== 'land') want(at, this.free);
+    s.plots.forEach((_, i) => { if (nextTo(i, at)) want(i, 'pitcher'); });
+    return plan;
+  }
+
   // ---- what a press on a plot would do ----
   actionAt(i) {
     const p = this.s.plots[i];
@@ -75,6 +90,7 @@ export class Game {
     if (this.flooded(i)) return 'drain';
     if (p.fire || (this.marked(i) && this.danger.kind === 'fire')) return 'douse';
     const a = p.plant;
+    if (this.fighting && this.plan.has(i)) return 'plant';
     if (!a) return this.canPlant() ? 'plant' : null;
     if (a.kind === 'pitcher') return this.canSnap(i) ? 'snap' : null;
     if (a.kind === 'firelily') return this.canFlare(i) ? 'flare' : null;
@@ -94,7 +110,8 @@ export class Game {
     if (!kind || (only && kind !== only)) return null;
     const { s } = this;
     if (kind === 'plant') {
-      if (FLOWERS[s.seed].counter) { s.plots[i].plant = null; this.plantAt(i, s.seed); } else for (const j of this.has('planter') ? [i, ...this.row(i)] : [i]) if (!s.plots[j].plant && !s.plots[j].fire && !s.plots[j].ice && !this.flooded(j) && this.canPlant()) this.plantAt(j, s.seed);
+      const shown = this.fighting && this.plan.get(i);
+      if (shown) { s.plots[i].plant = null; this.plantAt(i, shown); } else if (FLOWERS[s.seed].counter) { s.plots[i].plant = null; this.plantAt(i, s.seed); } else for (const j of this.has('planter') && !this.fighting ? [i, ...this.row(i)] : [i]) if (!s.plots[j].plant && !s.plots[j].fire && !s.plots[j].ice && !this.flooded(j) && this.canPlant()) this.plantAt(j, s.seed);
     } else if (kind === 'water') {
       const all = (this.has('can') ? this.row(i) : [i]).filter(j => s.plots[j].plant?.dry && !s.plots[j].fire);
       for (const j of all) { s.plots[j].plant.dry = false; s.stats.watered++; }
@@ -223,6 +240,7 @@ export class Game {
     if (w.bites >= QUEEN.perLanding) { w.mode = 'fly'; w.m = QUEEN.fly; this.emit('queen-fly', {}); }
   }
   canFlare(i) { const a = this.s.plots[i].plant; return this.s.warden?.phase === 'fight' && a?.kind === 'firelily' && a.stage === BLOOM && this.s.plots.some((p, j) => p.ice && nextTo(i, j)); }
+  iceBeside(i) { return this.s.plots.filter((p, j) => p.ice && nextTo(i, j)).length; }
   flare(i) {
     const { s } = this, w = s.warden, all = s.plots.map((_, j) => j).filter(j => s.plots[j].ice && nextTo(i, j));
     for (const j of all) s.plots[j].ice = false;

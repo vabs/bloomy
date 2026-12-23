@@ -7,7 +7,7 @@ import { UI } from './ui.js';
 const $ = id => document.getElementById(id);
 const SAVE = 'bloomrush.save', PREFS = 'bloomrush.prefs'; // the game's first name; changing these would lose every saved farm
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
-const prefs = { music: 0.7, effects: 0.8, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ...JSON.parse(store.get(PREFS) || '{}') };
+const prefs = { music: 0.7, effects: 0.8, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, beaten: [], ...JSON.parse(store.get(PREFS) || '{}') };
 
 const view = { hover: -1, keyboard: false, arming: false, paused: false };
 let game, world, ui, sound = null, playing = false, owner = false, last = 0, saveIn = 5, listenIn = 0, saveWarned = false;
@@ -47,7 +47,8 @@ function heard(type, d) {
   if (say[line]) ui.tell(...say[line]);
   if (type === 'flare') ui.float(d.hits >= game.wardenRules.hits ? 'Calmed!' : `Melted ${d.all.length}!`, at, 'gold');
   if (type === 'shoo') ui.float('Shoo!', at);
-  if (type === 'warden-calm') ui.open('room'); // show the way on
+  if (type === 'warden-calm') { ui.open('room'); if (slot === SAVE && !prefs.beaten.includes(d.who)) { prefs.beaten.push(d.who); store.set(PREFS, JSON.stringify(prefs)); } } // show the way on
+  if (type === 'warden-wake' && !prefs.beaten.includes(d.who)) setTimeout(() => { if (game.fighting && !document.hidden) does.how(true); }, 900); // taught until won once
   if (type === 'warden-won') ui.tell(`${d.who === 'widow' ? 'She froze' : 'She ate'} the whole field${d.fine ? `, and ${d.fine.toLocaleString('en-US')} coins are gone` : ''}. She'll be back, and so will we!`, 'pip-scared', 10);
   if (type === 'snap') ui.float(d.hits >= 12 ? 'Calmed!' : `Snap! ${d.hits}/12`, at, 'gold');
   if (type === 'spared') ui.float('Second Chance!', at, 'gold');
@@ -68,7 +69,7 @@ function heard(type, d) {
 // ---- things the player does ----
 function usePlot(i, only = null) {
   if (i < 0) return null;
-  if (view.paused || view.trip) { sound?.play('no'); return 'done'; }
+  if (view.paused || view.trip || view.reading) { sound?.play('no'); return 'done'; }
   if (view.arming) { if (game.pollinate(i)) view.arming = false; else sound?.play('no'); return 'done'; }
   const kind = game.act(i, only);
   if (!kind && !only && game.open(i) && !game.s.plots[i].plant && !game.canPlant()) { sound?.play('no'); ui.tell(FLOWERS[game.s.seed].counter ? `Eight ${FLOWERS[game.s.seed].name.toLowerCase()}s is all we can manage at once.` : `Not enough coins for that seed. ${FLOWERS[game.free].name} seeds are free!`, 'pip-warn', 3); }
@@ -86,6 +87,8 @@ const does = {
   seed(f) { game.selectSeed(f); view.arming = false; sound?.play('click'); },
   sell(line) { if (!game.sell(line ?? null)) sound?.play('no'); },
   pause() { view.paused = !view.paused; view.arming = false; document.body.classList.toggle('paused', view.paused); $('pause').setAttribute('aria-pressed', view.paused); $('pause').querySelector('span').textContent = view.paused ? 'Resume' : 'Pause'; sound?.play('click'); sound?.hush(view.paused); resize(); save(); },
+  how(open) { view.reading = open; ui.howto(open ? game.place.warden : null); sound?.play('click'); if (!open) $('farm').focus(); },
+  spot: i => world.toScreen(plotX(i), plotY(i) + 0.75),
   room(id) { if (!game.buyRoom(id)) sound?.play('no'); },
   fly() {
     if (!game.canFly || view.trip) { sound?.play('no'); return; }
@@ -130,6 +133,7 @@ function keys() {
   const move = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
   addEventListener('keydown', e => {
     if (!playing || e.ctrlKey || e.metaKey || e.altKey || /INPUT/.test(e.target.tagName)) return;
+    if (view.reading) { if (e.key === 'Escape') does.how(false); return; }
     const onButton = e.target.tagName === 'BUTTON', k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (move[k]) {
       const at = view.hover < 0 ? 12 : view.hover, r = Math.floor(at / SIZE) + (view.hover < 0 ? 0 : move[k][0]), c = at % SIZE + (view.hover < 0 ? 0 : move[k][1]);
@@ -154,7 +158,7 @@ function resize() {
 function pass(now) { // moves the farm on by the real time since the last call, whatever woke us
   const dt = Math.max(0, (now - last) / 1000); last = now;
   if (playing && owner) {
-    const before = game.s.stats.lost; if (!view.paused && !view.trip) game.advance(dt * (view.speed ?? 1));
+    const before = game.s.stats.lost; if (!view.paused && !view.trip && !view.reading) game.advance(dt * (view.speed ?? 1));
     if (dt > 20 && game.s.stats.lost > before) ui.tell(`While you were in another tab we lost ${game.s.stats.lost - before} plants.`, 'pip-warn', 8);
     saveIn -= dt; if (saveIn <= 0) save();
     if (sound && sound.ctx.state === 'running') { sound.schedule(sound.ctx.currentTime + (document.hidden ? 1.6 : 0.25)); listenIn -= dt; if (listenIn <= 0) { if (!view.paused) sound.follow(game); listenIn = 0.1; } }
@@ -184,6 +188,7 @@ async function begin(steal) {
   if (text && !saved) store.set(`${SAVE}.broken`, text); // keep a copy rather than overwrite it
   game = new Game(saved ?? newState((Math.random() * 2 ** 32) >>> 0), heard);
   if (saved?.savedAt) { const away = (Date.now() - saved.savedAt) / 1000; if (away > 5 && game.offline(away) && away > 60) ui.tell('Welcome back! The flowers kept growing, slowly.', 'pip-laugh'); }
+  if (game.s.warden?.phase === 'waking' && !prefs.beaten.includes(game.place.warden)) does.how(true);
   if (game.s.warden?.phase === 'waking') ui.tell(...say[game.place.warden === 'widow' ? 'scared' : 'warden-wake']);
   playing = true; last = performance.now(); document.body.classList.remove('waiting'); $('start').hidden = true; $('farm').focus(); resize(); sound?.play('buy'); save();
 }

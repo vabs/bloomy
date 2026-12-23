@@ -15,6 +15,7 @@
   <header id="top">
     <div id="jar"><canvas id="jar-art" width="38" height="46" aria-hidden="true"></canvas><div><span id="money"><i class="icon" data-coin="34"></i><b id="coins">0</b></span><small id="jar-note"></small><small id="level"></small></div></div>
     <div id="banner" hidden><i class="icon" id="banner-icon"></i><div><b id="banner-title"></b><small id="banner-text"></small><div id="hits" hidden></div></div></div>
+    <button id="how" hidden aria-label="How to win"><span>How to win</span><b aria-hidden="true">?</b></button>
     <button id="pause" aria-pressed="false"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" aria-hidden="true"><path class="on" fill="currentColor" d="M2 1h3v10H2zM7 1h3v10H7z"/><path class="off" fill="currentColor" d="M3 1h2v1h2v1h2v2h1v2H9v2H7v1H5v1H3z"/></svg><span>Pause</span></button>
     <button id="gear" aria-label="Settings" aria-expanded="false"><svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path fill="currentColor" d="M5 0h2v2h1V1h2v1h1v2h-1v1h2v2h-2v1h1v2h-1v1H8v-1H7v2H5v-2H4v1H2v-1H1V8h1V7H0V5h2V4H1V2h1V1h2v1h1zM4 4v4h4V4z"/></svg></button>
   </header>
@@ -55,6 +56,14 @@
     </div>
     <button id="restart">Start a new farm</button>
   </div>
+
+  <div id="howto" hidden role="dialog" aria-modal="true" aria-labelledby="howto-title"><div>
+    <h2 id="howto-title"></h2>
+    <ol id="howto-steps"></ol>
+    <p id="howto-foot"></p>
+    <button id="howto-go">I'm ready</button>
+  </div></div>
+  <b id="hint" hidden aria-hidden="true">Press!</b>
 
   <div id="trip" hidden role="status"><p></p></div>
 
