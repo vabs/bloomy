@@ -2,7 +2,7 @@
 // Everything that happens is reported through `emit(type, data)`.
 import {
   SIZE, STEP, FLOWERS, SPROUT, GROWING, BUD, BLOOM, WILTED, STAGE_END, BLOOM_TIME, QUALITY, GOLDEN_CHANCE, GOLDEN_PITY,
-  DEMAND_DROP, DEMAND_MIN, DEMAND_WAIT, DEMAND_RISE, LAND, jarSize, RESTORE_BONUS, GARDENS, shopFor, SUNROOM, VAULT_STARTERS, SWARM, QUEEN, CART_EVERY, EVENTS, DISASTERS,
+  DEMAND_DROP, DEMAND_MIN, DEMAND_WAIT, DEMAND_RISE, LAND, jarSize, RESTORE_BONUS, GARDENS, shopFor, SUNROOM, VAULT_STARTERS, SWARM, RAIN_CALL, QUEEN, WIDOW, COUNTER, CART_EVERY, EVENTS, DISASTERS,
   GARDENER, JOBS, VISITORS, POLLINATE_COOLDOWN, OFFLINE_SPEED, MAX_CATCH_UP,
 } from './config.js';
 
@@ -13,8 +13,8 @@ const nextTo = (a, b) => a !== b && Math.abs(rowOf(a) - rowOf(b)) <= 1 && Math.a
 export function newState(seed = 1, garden = 1) {
   return {
     v: SAVE_VERSION, rng: seed >>> 0, time: 0, garden, coins: 0, seed: GARDENS[garden].seeds[0], nextId: 1,
-    room: [], swarm: 0, warden: null, // Sunroom upgrades owned, Bee Swarm time left, the garden's Warden
-    plots: Array.from({ length: SIZE * SIZE }, () => ({ plant: null, fire: null, ash: 0, cover: null })),
+    room: [], swarm: 0, rainWait: 0, warden: null, // Sunroom upgrades owned, Bee Swarm time left, the garden's Warden
+    plots: Array.from({ length: SIZE * SIZE }, () => ({ plant: null, fire: null, ash: 0, cover: null, ice: false })),
     basket: {}, demand: Object.fromEntries(Object.keys(FLOWERS).map(f => [f, { level: 1, rest: 0 }])),
     owned: [], cart: 0, visitor: null, nextVisit: VISITORS.first[0] + (seed % 1000) / 1000 * (VISITORS.first[1] - VISITORS.first[0]),
     event: null, calm: EVENTS.first, eventCount: 0, lastEvents: [], pollinate: 0, sinceGolden: 0,
@@ -31,7 +31,7 @@ export class Game {
 
   // ---- facts worked out from what is owned ----
   refresh() {
-    this.place = GARDENS[this.s.garden]; this.shop = shopFor(this.s.garden); this.byId = Object.fromEntries(this.shop.map(u => [u.id, u]));
+    this.place = GARDENS[this.s.garden]; this.shop = shopFor(this.s.garden).map((u, i) => (i < 3 && this.s.room.includes('friends') ? { ...u, price: Math.ceil(u.price / 2) } : u)); this.byId = Object.fromEntries(this.shop.map(u => [u.id, u]));
     this.jar = jarSize(this.s.garden, this.s.room.includes('vault') ? VAULT_STARTERS : undefined); this.free = this.place.seeds[0];
     const own = this.s.owned.map(id => this.byId[id]);
     this.landLevel = Math.max(0, ...own.map(u => u.land ?? 0));
@@ -39,11 +39,12 @@ export class Game {
     this.sellRate = own.reduce((m, u) => m * (u.sell ?? 1), 1) * (1 + RESTORE_BONUS * own.length);
     this.owns = own.filter(u => u.seed).map(u => u.seed);
   }
-  get seeds() { return [this.free, ...this.owns, ...(this.fighting ? ['pitcher'] : [])]; }
+  get seeds() { return [this.free, ...this.owns, ...(this.fighting ? [this.counter] : [])]; }
+  get counter() { return COUNTER[this.place.warden]; }
   /** From the moment the Warden wakes until she is calm or gone. */
   get fighting() { const w = this.s.warden; return !!w && (w.phase === 'waking' || w.phase === 'fight'); }
   cost(f) { return FLOWERS[f].cost * this.place.value; }
-  get bloomTime() { return BLOOM_TIME * (this.has('green') ? 2 : 1); }
+  get bloomTime() { return BLOOM_TIME * (this.has('green') ? 2 : 1) + (this.s.room.includes('roots') ? 15 : 0); }
   has(id) { return this.s.owned.includes(id); }
   open(i, level = this.landLevel) {
     const [r0, r1, c0, c1] = LAND[level], r = rowOf(i), c = colOf(i);
@@ -61,24 +62,30 @@ export class Game {
   /** Rain does all the watering a plant will ever need. */
   soak() { for (const p of this.s.plots) if (p.plant) { p.plant.dry = false; p.plant.soaked = true; } }
   get danger() { return this.s.event && DISASTERS.includes(this.s.event.kind) ? this.s.event : null; }
-  marked(i) { const e = this.danger; return !!e && e.targets.includes(i) && (e.phase === 'warn' || e.kind !== 'fire'); }
+  marked(i) { const e = this.danger; return !!e && e.targets.includes(i) && (e.phase === 'warn' || ['storm', 'frost'].includes(e.kind)); }
+  /** Plots under flood water: the lowest rows of the open field, as far as the water has climbed. */
+  flooded(i) { const e = this.s.event; return e?.kind === 'flood' && e.phase === 'hit' && e.targets.includes(rowOf(i)); }
+  frogAt(i) { const e = this.s.event; return e?.kind === 'frogs' && e.phase === 'hit' ? e.frogs.find(f => f.i === i) : undefined; }
 
   // ---- what a press on a plot would do ----
   actionAt(i) {
     const p = this.s.plots[i];
-    if (!p || !this.open(i)) return null;
+    if (!p || !this.open(i) || p.ice) return null;
+    if (this.frogAt(i)) return 'shoo';
+    if (this.flooded(i)) return 'drain';
     if (p.fire || (this.marked(i) && this.danger.kind === 'fire')) return 'douse';
     const a = p.plant;
     if (!a) return this.canPlant() ? 'plant' : null;
     if (a.kind === 'pitcher') return this.canSnap(i) ? 'snap' : null;
+    if (a.kind === 'firelily') return this.canFlare(i) ? 'flare' : null;
     if (a.stage >= BLOOM) return 'harvest';
     if (this.marked(i) && !p.cover) return 'cover'; // a storm is coming for this one
-    if (this.fighting && this.s.seed === 'pitcher' && this.canPlant()) return 'plant'; // a pitcher may take a young plant's place
+    if (this.fighting && this.s.seed === this.counter && this.canPlant()) return 'plant'; // a counter plant may take a young plant's place
     if (a.dry) return 'water';
     return null;
   }
   canPlant(f = this.s.seed) {
-    if (f === 'pitcher' && this.s.plots.filter(p => p.plant?.kind === 'pitcher').length >= QUEEN.pitchers) return false;
+    if (FLOWERS[f].counter && this.s.plots.filter(p => p.plant?.kind === f).length >= (f === 'pitcher' ? QUEEN.pitchers : WIDOW.lilies)) return false;
     return this.seeds.includes(f) && this.s.coins + 1e-9 >= this.cost(f);
   }
   row(i) { return this.openPlots.filter(j => rowOf(j) === rowOf(i)); }
@@ -87,13 +94,19 @@ export class Game {
     if (!kind || (only && kind !== only)) return null;
     const { s } = this;
     if (kind === 'plant') {
-      if (s.seed === 'pitcher') { s.plots[i].plant = null; this.plantAt(i, 'pitcher'); } else for (const j of this.has('planter') ? [i, ...this.row(i)] : [i]) if (!s.plots[j].plant && !s.plots[j].fire && this.canPlant()) this.plantAt(j, s.seed);
+      if (FLOWERS[s.seed].counter) { s.plots[i].plant = null; this.plantAt(i, s.seed); } else for (const j of this.has('planter') ? [i, ...this.row(i)] : [i]) if (!s.plots[j].plant && !s.plots[j].fire && !s.plots[j].ice && !this.flooded(j) && this.canPlant()) this.plantAt(j, s.seed);
     } else if (kind === 'water') {
       const all = (this.has('can') ? this.row(i) : [i]).filter(j => s.plots[j].plant?.dry && !s.plots[j].fire);
       for (const j of all) { s.plots[j].plant.dry = false; s.stats.watered++; }
       this.emit('water', { i, all });
     } else if (kind === 'snap') {
       this.snap(i);
+    } else if (kind === 'flare') {
+      this.flare(i);
+    } else if (kind === 'shoo') {
+      this.shoo(i);
+    } else if (kind === 'drain') {
+      this.s.event.targets = this.s.event.targets.filter(r => r !== rowOf(i)); s.plots.forEach((p, j) => { if (rowOf(j) === rowOf(i) && p.plant) p.plant.wet = 0; }); this.emit('drain', { i, all: this.row(i) });
     } else if (kind === 'douse') {
       this.douse(i); this.emit('douse', { i, all: [i] });
     } else if (kind === 'harvest') {
@@ -172,15 +185,17 @@ export class Game {
 
   // ---- the Sunroom: upgrades that last, and the way to the next garden ----
   get calmed() { return this.s.warden?.phase === 'calm'; }
+  /** Sunroom upgrades on sale here: this garden's, and any skipped in earlier ones. */
+  get roomShop() { return SUNROOM.filter(u => u.garden <= this.s.garden); }
   roomPrice(id) { return Math.ceil(jarSize(this.s.garden) * SUNROOM.find(u => u.id === id).share); }
-  canRoom(id) { return this.s.room.includes(id) ? 'owned' : !this.calmed ? 'locked' : this.s.coins + 1e-9 >= this.roomPrice(id) ? 'yes' : 'poor'; }
+  canRoom(id) { return this.s.room.includes(id) ? 'owned' : !this.calmed || SUNROOM.find(u => u.id === id).garden > this.s.garden ? 'locked' : this.s.coins + 1e-9 >= this.roomPrice(id) ? 'yes' : 'poor'; }
   buyRoom(id) {
     if (this.canRoom(id) !== 'yes') return false;
-    this.s.coins -= this.roomPrice(id); this.s.room.push(id); if (id === 'bees') this.s.pollinate = 0;
+    this.s.coins -= this.roomPrice(id); this.s.room.push(id); if (id === 'bees') this.s.pollinate = 0; if (id === 'rain') this.s.rainWait = 0;
     this.refresh(); this.emit('room', { id });
     return true;
   }
-  get canFly() { return this.calmed && this.s.room.includes('bees') && !!GARDENS[this.s.garden + 1]; }
+  get canFly() { return this.calmed && this.s.room.includes(this.place.power) && !!GARDENS[this.s.garden + 1]; }
   /** Leaves for the next garden with the Sunroom, the coins in the jar and nothing else. */
   fly() {
     if (!this.canFly) return false;
@@ -193,35 +208,58 @@ export class Game {
 
   // ---- the Locust Queen ----
   wake() {
-    const { s } = this;
-    s.event = null; s.visitor = null; for (const p of s.plots) { p.cover = null; p.fire = null; }
-    s.warden = { phase: 'waking', t: QUEEN.wake, hits: 0, mode: 'fly', m: QUEEN.fly, at: 12, eat: 0, bites: 0 };
-    s.seed = 'pitcher'; this.emit('warden-wake', {});
+    const { s } = this, widow = this.place.warden === 'widow';
+    s.event = null; s.visitor = null; for (const p of s.plots) { p.cover = null; p.fire = null; p.ice = false; if (p.plant) p.plant.wet = 0; }
+    s.warden = widow ? { phase: 'waking', t: WIDOW.wake, hits: 0, mode: 'fly', m: WIDOW.gap[0], at: 12, eat: 0, bites: 0, marks: [] } : { phase: 'waking', t: QUEEN.wake, hits: 0, mode: 'fly', m: QUEEN.fly, at: 12, eat: 0, bites: 0 };
+    s.seed = this.counter; this.emit('warden-wake', { who: this.place.warden });
   }
-  get rage() { return Math.min(2, Math.floor(this.s.warden.hits / (QUEEN.hits / 3))); }
+  get wardenRules() { return this.place.warden === 'widow' ? WIDOW : QUEEN; }
+  get rage() { return Math.min(2, Math.floor(this.s.warden.hits / (this.wardenRules.hits / 3))); }
   canSnap(i) { const w = this.s.warden, a = this.s.plots[i].plant; return w?.phase === 'fight' && w.mode === 'land' && a?.kind === 'pitcher' && a.stage === BLOOM && nextTo(i, w.at); }
   snap(i) {
     const { s } = this, w = s.warden;
     s.plots[i].plant = null; w.hits++; w.bites++; this.emit('snap', { i, at: w.at, hits: w.hits });
-    if (w.hits >= QUEEN.hits) { this.calmQueen(); return; }
+    if (w.hits >= QUEEN.hits) { this.calmWarden(); return; }
     if (w.bites >= QUEEN.perLanding) { w.mode = 'fly'; w.m = QUEEN.fly; this.emit('queen-fly', {}); }
   }
-  calmQueen() {
+  canFlare(i) { const a = this.s.plots[i].plant; return this.s.warden?.phase === 'fight' && a?.kind === 'firelily' && a.stage === BLOOM && this.s.plots.some((p, j) => p.ice && nextTo(i, j)); }
+  flare(i) {
+    const { s } = this, w = s.warden, all = s.plots.map((_, j) => j).filter(j => s.plots[j].ice && nextTo(i, j));
+    for (const j of all) s.plots[j].ice = false;
+    s.plots[i].plant = null; w.hits += all.length; this.emit('flare', { i, all, hits: Math.min(WIDOW.hits, w.hits) });
+    if (w.hits >= WIDOW.hits) this.calmWarden();
+  }
+  stepWidow(dt) {
+    const { s } = this, w = s.warden;
+    w.m -= dt; if (w.m > 0) return;
+    if (w.mode === 'mark') {
+      const all = w.marks.filter(i => !s.plots[i].ice && s.plots[i].plant?.kind !== 'firelily'); // planting a lily on a marked plot saves it
+      for (const i of all) s.plots[i].ice = true;
+      w.mode = 'fly'; w.m = WIDOW.gap[this.rage]; w.marks = []; this.emit('freeze', { all }); return;
+    }
+    // Fire lilies are too warm to freeze, and she never freezes the whole field, so the player is never stuck.
+    const frozen = s.plots.filter(p => p.ice).length, clear = this.openPlots.filter(i => !s.plots[i].ice && s.plots[i].plant?.kind !== 'firelily'), n = Math.min(clear.length, WIDOW.cast[this.rage], WIDOW.most - frozen);
+    if (n <= 0) { w.m = 1; return; }
+    w.marks = []; for (let k = 0; k < n; k++) w.marks.push(clear.splice(Math.floor(this.random() * clear.length), 1)[0]);
+    w.mode = 'mark'; w.m = WIDOW.warn; this.emit('widow-mark', { all: [...w.marks] });
+  }
+  calmWarden() {
     const { s } = this;
-    for (const p of s.plots) if (p.plant?.kind === 'pitcher') p.plant = null;
-    Object.assign(s.warden, { phase: 'calm', t: 0, mode: 'fly' }); s.seed = this.free; s.calm = EVENTS.calm[1]; this.emit('warden-calm', {});
+    for (const p of s.plots) { p.ice = false; if (FLOWERS[p.plant?.kind]?.counter) p.plant = null; }
+    Object.assign(s.warden, { phase: 'calm', t: 0, mode: 'fly' }); s.seed = this.free; s.calm = EVENTS.calm[1]; s.warden.marks = []; this.emit('warden-calm', { who: this.place.warden });
   }
   stepWarden(dt) {
-    const { s } = this, w = s.warden;
+    const { s } = this, w = s.warden, rules = this.wardenRules;
     if (!w || w.phase === 'calm') return;
     w.t -= dt;
     if (w.phase === 'away') { if (w.t <= 0) this.wake(); return; }
-    if (w.phase === 'waking') { if (w.t <= 0) { w.phase = 'fight'; w.t = QUEEN.fight; this.emit('warden-fight', {}); } return; }
-    if (w.t <= 0) { // she has eaten her fill
-      for (const p of s.plots) p.plant = null;
-      const fine = Math.floor(s.coins * QUEEN.fine); s.coins -= fine;
-      Object.assign(w, { phase: 'away', t: QUEEN.away }); s.seed = this.free; s.calm = Math.max(s.calm, QUEEN.away + 30); this.emit('warden-won', { fine }); return;
+    if (w.phase === 'waking') { if (w.t <= 0) { w.phase = 'fight'; w.t = rules.fight; this.emit('warden-fight', { who: this.place.warden }); } return; }
+    if (w.t <= 0) { // out of time: the field is lost, never the upgrades
+      for (const p of s.plots) { p.plant = null; p.ice = false; }
+      const fine = Math.floor(s.coins * rules.fine); s.coins -= fine;
+      Object.assign(w, { phase: 'away', t: rules.away, marks: [] }); s.seed = this.free; s.calm = Math.max(s.calm, rules.away + 30); this.emit('warden-won', { fine, who: this.place.warden }); return;
     }
+    if (this.place.warden === 'widow') { this.stepWidow(dt); return; }
     w.m -= dt;
     if (w.mode === 'land') {
       w.eat -= dt;
@@ -258,6 +296,17 @@ export class Game {
     return true;
   }
 
+  /** Rain Caller: waters everything, puts out fires, ends a heat wave and pushes young plants ahead. */
+  callRain() {
+    const { s } = this;
+    if (s.rainWait > 0 || !s.room.includes('rain')) return false;
+    s.rainWait = RAIN_CALL.cooldown; this.soak();
+    s.plots.forEach((p, i) => { p.fire = null; const a = p.plant; if (a && a.stage < BLOOM && !p.ice) this.grow(i, a, RAIN_CALL.push * FLOWERS[a.kind].grow, 0); });
+    if (['fire', 'heat'].includes(s.event?.kind)) this.endEvent();
+    this.emit('rain-call', {});
+    return true;
+  }
+
   // ---- time ----
   /** Moves the game on by real seconds, in fixed steps so every frame rate plays the same game. */
   advance(seconds) {
@@ -269,6 +318,7 @@ export class Game {
     const { s } = this;
     s.time += dt;
     if (s.pollinate > 0) { s.pollinate = Math.max(0, s.pollinate - dt); if (!s.pollinate) this.emit('ready', {}); }
+    if (s.rainWait > 0) { s.rainWait = Math.max(0, s.rainWait - dt); if (!s.rainWait) this.emit('ready', {}); }
     for (const d of Object.values(s.demand)) { if (d.rest > 0) d.rest -= dt; else if (d.level < 1) d.level = Math.min(1, d.level + DEMAND_RISE * dt); }
     if (s.swarm > 0) s.swarm = Math.max(0, s.swarm - dt);
     const boost = (s.event?.kind === 'bees' ? EVENTS.bees.grow : 1) * (s.swarm > 0 ? SWARM.grow : 1);
@@ -276,7 +326,9 @@ export class Game {
       const p = s.plots[i];
       if (p.ash > 0) p.ash = Math.max(0, p.ash - dt);
       const a = p.plant;
-      if (a && !p.fire) this.grow(i, a, a.kind === 'pitcher' ? dt : dt * this.growRate * boost, dt);
+      const under = this.flooded(i) && !FLOWERS[a?.kind]?.stormproof;
+      if (a && !p.fire && !p.ice && !under) this.grow(i, a, FLOWERS[a.kind].counter ? dt : dt * this.growRate * boost, dt);
+      if (a && under && (a.wet = (a.wet ?? 0) + dt) >= EVENTS.flood.drown) { a.wet = 0; if (!this.lose(i)) a.wet = -3; }
       if (a?.parch > 0) { if (!a.dry) a.parch = 0; else if ((a.parch -= dt) <= 0) { a.parch = 0; if (!this.lose(i)) a.dry = false; } }
     }
     this.stepGardener(dt); this.stepVisitor(dt);
@@ -291,9 +343,9 @@ export class Game {
   /** Whether a plot has work for the Gardener's current job. Burning plots are left to the player. */
   jobAt(i) {
     const p = this.s.plots[i], { job } = this.s.gardener;
-    if (p.fire || (this.marked(i) && this.danger.kind === 'fire')) return false;
-    if (p.plant?.kind === 'pitcher') return false;
-    if (job === 'plant' && this.fighting) return !p.plant && this.s.seed === 'pitcher' && this.canPlant();
+    if (p.fire || p.ice || this.flooded(i) || this.frogAt(i) || (this.marked(i) && this.danger.kind === 'fire')) return false;
+    if (FLOWERS[p.plant?.kind]?.counter) return false;
+    if (job === 'plant' && this.fighting) return !p.plant && this.s.seed === this.counter && this.canPlant();
     if (job === 'plant') return !p.plant && (!this.marked(i) || !!p.cover); // not where lightning is about to strike
     return !!p.plant && (job === 'water' ? p.plant.dry : p.plant.stage >= BLOOM);
   }
@@ -306,7 +358,7 @@ export class Game {
   plantAt(i, kind, gardener = false) {
     const { s } = this, p = s.plots[i];
     s.coins -= this.cost(kind);
-    p.plant = { id: s.nextId++, kind, p: 0, stage: SPROUT, dry: kind !== 'pitcher' && !this.has('sprinkler') && !this.raining, soaked: this.raining, bloom: 0 };
+    p.plant = { id: s.nextId++, kind, p: 0, stage: SPROUT, dry: !FLOWERS[kind].counter && !this.has('sprinkler') && !this.raining, soaked: this.raining, bloom: 0 };
     p.ash = 0; s.stats.planted++; this.emit('plant', { i, kind, gardener });
   }
 
@@ -315,7 +367,7 @@ export class Game {
     if (v) { v.t -= dt; if (v.t <= 0) { s.visitor = null; this.emit('visitor-gone', { kind: v.kind }); } return; }
     if (s.owned.length === this.shop.length) return; // nothing left to buy
     s.nextVisit -= dt; if (s.nextVisit > 0) return;
-    s.nextVisit = a + this.random() * (b - a);
+    s.nextVisit = (a + this.random() * (b - a)) / (s.room.includes('trail') ? 2 : 1);
     this.sendVisitor(this.random() < VISITORS.sunChance ? 'sun' : 'rabbit');
   }
   sendVisitor(kind) {
@@ -336,6 +388,7 @@ export class Game {
   }
 
   stepGardener(dt) {
+    if (this.s.room.includes('feet')) dt *= 2;
     const { s } = this, h = s.gardener, wanted = i => this.jobAt(i);
     if (h.t > 0) { // resting, or tipping the can
       h.t -= dt; if (h.t > 0) return;
@@ -362,7 +415,7 @@ export class Game {
       a.p = STAGE_END[a.stage]; a.stage++;
       a.bloom = 0; // one watering lasts until harvest
       this.emit('stage', { i, stage: a.stage });
-    } else if (a.stage === BLOOM && dt > 0 && a.kind !== 'pitcher') {
+    } else if (a.stage === BLOOM && dt > 0 && !FLOWERS[a.kind].counter) {
       a.bloom += dt;
       if (a.bloom >= this.bloomTime) { a.stage = WILTED; this.emit('stage', { i, stage: WILTED }); }
     }
@@ -385,8 +438,33 @@ export class Game {
       } else this.stepFire(dt, e);
     } else if (e.kind === 'heat') {
       if (e.phase === 'warn') { if (e.t <= 0) this.scorch(e); } else if (e.t <= 0 || !s.plots.some(p => p.plant?.parch > 0)) this.endEvent();
+    } else if (e.kind === 'flood') {
+      if (e.phase === 'warn') { if (e.t <= 0) { e.phase = 'hit'; e.t = EVENTS.flood.max; e.next = 0; e.risen = 0; } return; }
+      e.next -= dt;
+      const lowest = LAND[this.landLevel][1];
+      if (e.risen < EVENTS.flood.rows && e.next <= 0) { const r = lowest - e.risen; e.risen++; e.next = EVENTS.flood.rise; if (r >= LAND[this.landLevel][0]) { e.targets.push(r); this.emit('flood-rise', { row: r }); } }
+      if (e.t <= 0 || (e.risen >= EVENTS.flood.rows && !e.targets.length)) this.endEvent();
+    } else if (e.kind === 'frogs') {
+      if (e.phase === 'warn') { if (e.t <= 0) this.sendFrogs(e); return; }
+      for (const f of [...e.frogs]) { f.t -= dt; if (!s.plots[f.i].plant) this.hop(e, f); else if (f.t <= 0) { if (this.lose(f.i)) this.hop(e, f, false); else f.t = EVENTS.frogs.eat; } }
+      if (!e.frogs.length || e.t <= 0) this.endEvent();
     } else if (e.t <= 0) this.endEvent();
   }
+
+  // ---- frogs: whack them off your flowers before they eat ----
+  /** Plants a frog would sit on: anything growing that no other frog has, except water lilies. */
+  get frogFood() { const { s } = this; return this.openPlots.filter(i => s.plots[i].plant && !FLOWERS[s.plots[i].plant.kind].stormproof && !this.frogAt(i)); }
+  sendFrogs(e) {
+    e.phase = 'hit'; e.t = EVENTS.frogs.max; e.frogs = [];
+    for (let n = Math.max(2, Math.ceil(this.frogFood.length * EVENTS.frogs.count)); n > 0; n--) { const food = this.frogFood; if (!food.length) break; e.frogs.push({ i: this.pick(food), t: EVENTS.frogs.eat, hops: EVENTS.frogs.hops }); }
+    this.emit('frogs-land', { all: e.frogs.map(f => f.i) });
+  }
+  hop(e, f, shooed = true) {
+    const from = f.i, food = this.frogFood; f.hops -= shooed ? 1 : 2;
+    if (f.hops <= 0 || !food.length) { e.frogs = e.frogs.filter(x => x !== f); this.emit('frog-gone', { i: from }); return; }
+    f.i = this.pick(food); f.t = EVENTS.frogs.eat; this.emit('frog-hop', { i: from, to: f.i });
+  }
+  shoo(i) { const e = this.s.event, f = this.frogAt(i); this.s.stats.saved++; this.emit('shoo', { i }); this.hop(e, f); if (!e.frogs.length) this.endEvent(); }
   /** A heat wave dries out half of the young plants. Watering them in time saves them. */
   scorch(e) {
     const { s } = this, young = s.plots.map((_, i) => i).filter(i => { const a = s.plots[i].plant; return a && a.stage < BLOOM && !FLOWERS[a.kind].stormproof; }), hit = [];
@@ -411,6 +489,9 @@ export class Game {
       const open = full.filter(i => !this.safeFromStorm(i));
       for (let n = Math.ceil(open.length * EVENTS[kind].share); n > 0; n--) targets.push(open.splice(Math.floor(this.random() * open.length), 1)[0]);
       t = EVENTS[kind].warn; phase = 'warn';
+    } else if (kind === 'flood' || kind === 'frogs') {
+      if (!full.length) { s.calm = 8; return; }
+      t = EVENTS[kind].warn; phase = 'warn';
     } else if (kind === 'heat') {
       if (!full.length) { s.calm = 8; return; }
       t = EVENTS.heat.warn; phase = 'warn';
@@ -421,12 +502,12 @@ export class Game {
       t = EVENTS[kind].last;
       if (kind === 'rain') this.soak();
     }
-    s.event = { kind, phase, t, length: t, targets }; s.eventCount++; s.lastEvents = [...s.lastEvents, kind].slice(-2);
+    s.event = { kind, phase, t, length: t, targets, ...(kind === 'frogs' ? { frogs: [] } : {}) }; s.eventCount++; s.lastEvents = [...s.lastEvents, kind].slice(-2);
     this.emit('event', { kind, targets: [...targets] });
   }
   endEvent() {
     const { kind } = this.s.event, [a, b] = EVENTS.calm;
-    for (const p of this.s.plots) p.cover = null; // covers are put away after a storm
+    for (const p of this.s.plots) { p.cover = null; if (p.plant) p.plant.wet = 0; } // covers are put away, water runs off
     this.s.event = null; this.s.calm = a + this.random() * (b - a); this.emit('event-end', { kind });
   }
 
@@ -496,25 +577,26 @@ export function readSave(text) {
   const out = { ...base, rng: whole(s.rng, 0, 2 ** 32 - 1, 1), time: num(s.time, 0, 1e9), nextId: whole(s.nextId, 1, 1e12), cart: num(s.cart, 0, CART_EVERY), calm: num(s.calm, 0, 600, base.calm), nextVisit: num(s.nextVisit, 0, 600, base.nextVisit), eventCount: whole(s.eventCount, 0, 1e9), pollinate: num(s.pollinate, 0, POLLINATE_COOLDOWN), sinceGolden: whole(s.sinceGolden, 0, GOLDEN_PITY + 1) };
   out.owned = [...new Set(s.owned.filter(id => typeof id === 'string' && Object.hasOwn(byId, id)))]; // skips upgrades that no longer exist
   out.coins = num(s.coins, 0, Math.max(jarSize(garden, VAULT_STARTERS), shop.reduce((n, u) => n + u.price, 0)));
-  out.room = SUNROOM.map(u => u.id).filter(id => Array.isArray(s.room) && s.room.includes(id)); out.swarm = num(s.swarm, 0, SWARM.last);
-  out.seed = Object.hasOwn(FLOWERS, s.seed) && (out.owned.includes(s.seed) || s.seed === 'pitcher') ? s.seed : base.seed;
+  out.room = SUNROOM.map(u => u.id).filter(id => Array.isArray(s.room) && s.room.includes(id)); out.swarm = num(s.swarm, 0, SWARM.last); out.rainWait = num(s.rainWait, 0, RAIN_CALL.cooldown);
+  out.seed = Object.hasOwn(FLOWERS, s.seed) && (out.owned.includes(s.seed) || FLOWERS[s.seed].counter) ? s.seed : base.seed;
   const kinds = GARDENS[garden].events, e = s.event;
-  if (e && Object.hasOwn(kinds, e.kind) && ['warn', 'hit', 'burn', 'on'].includes(e.phase) && Array.isArray(e.targets)) out.event = { kind: e.kind, phase: e.phase, t: num(e.t, 0, 60), length: num(e.length, 1, 60), targets: e.targets.filter(isPlot), ...(e.spared ? { spared: true } : {}) };
+  if (e && Object.hasOwn(kinds, e.kind) && ['warn', 'hit', 'burn', 'on'].includes(e.phase) && Array.isArray(e.targets)) out.event = { kind: e.kind, phase: e.phase, t: num(e.t, 0, 60), length: num(e.length, 1, 60), targets: e.targets.filter(isPlot), ...(e.spared ? { spared: true } : {}), ...(e.kind === 'flood' ? { risen: whole(e.risen, 0, 3), next: num(e.next, -1, 10) } : {}), ...(e.kind === 'frogs' ? { frogs: (Array.isArray(e.frogs) ? e.frogs : []).filter(f => isPlot(f?.i)).slice(0, 25).map(f => ({ i: f.i, t: num(f.t, 0, 20), hops: whole(f.hops, 1, 3) })) } : {}) };
   out.lastEvents = (Array.isArray(s.lastEvents) ? s.lastEvents : []).filter(k => Object.hasOwn(kinds, k)).slice(-2);
   out.plots = s.plots.map(p => {
     const a = p?.plant, good = a && Object.hasOwn(FLOWERS, a.kind) && [SPROUT, GROWING, BUD, BLOOM, WILTED].includes(a.stage);
     return {
-      plant: good ? { id: whole(a.id, 0, 1e12), kind: a.kind, p: num(a.p, 0, 1), stage: a.stage, dry: !!a.dry, soaked: !!a.soaked, bloom: num(a.bloom, 0, 1e4), ...(a.parch > 0 ? { parch: num(a.parch, 0, 60) } : {}) } : null,
+      plant: good ? { id: whole(a.id, 0, 1e12), kind: a.kind, p: num(a.p, 0, 1), stage: a.stage, dry: !!a.dry, soaked: !!a.soaked, bloom: num(a.bloom, 0, 1e4), ...(a.wet ? { wet: num(a.wet, -3, 20) } : {}), ...(a.parch > 0 ? { parch: num(a.parch, 0, 60) } : {}) } : null,
       fire: good && p.fire && out.event?.kind === 'fire' ? { t: num(p.fire.t, 0, 60), spread: num(p.fire.spread, 0, EVENTS.fire.spread) } : null,
-      ash: num(p?.ash, 0, 60), cover: p?.cover && ['storm', 'frost'].includes(out.event?.kind) ? 'straw' : null,
+      ash: num(p?.ash, 0, 60), cover: p?.cover && ['storm', 'frost'].includes(out.event?.kind) ? 'straw' : null, ice: false,
     };
   });
   for (const [key, n] of Object.entries(s.basket ?? {})) { const [f, q, more] = key.split(':'); if (more === undefined && Object.hasOwn(FLOWERS, f) && Object.hasOwn(QUALITY, q) && whole(n, 0, 1e5, 0) > 0) out.basket[`${f}:${q}`] = whole(n, 0, 1e5); }
   for (const f in out.demand) out.demand[f] = { level: num(s.demand?.[f]?.level, DEMAND_MIN, 1, 1), rest: num(s.demand?.[f]?.rest, -1, DEMAND_WAIT, 0) };
   for (const k in out.stats) out.stats[k] = num(s.stats?.[k], 0, 1e12);
   const w = s.warden;
-  if (w && GARDENS[garden].warden && out.owned.length === shop.length && ['waking', 'fight', 'away', 'calm'].includes(w.phase)) out.warden = { phase: w.phase, t: num(w.t, 0, QUEEN.fight), hits: whole(w.hits, 0, QUEEN.hits - 1), mode: ['fly', 'mark', 'land'].includes(w.mode) ? w.mode : 'fly', m: num(w.m, 0, 10), at: isPlot(w.at) ? w.at : 12, eat: num(w.eat, 0, 5), bites: whole(w.bites, 0, 2) };
-  if (out.seed === 'pitcher' && !['waking', 'fight'].includes(out.warden?.phase)) out.seed = base.seed;
+  if (w && GARDENS[garden].warden && out.owned.length === shop.length && ['waking', 'fight', 'away', 'calm'].includes(w.phase)) out.warden = { phase: w.phase, t: num(w.t, 0, QUEEN.fight), hits: whole(w.hits, 0, (GARDENS[garden].warden === 'widow' ? WIDOW : QUEEN).hits - 1), ...(GARDENS[garden].warden === 'widow' ? { marks: (Array.isArray(w.marks) ? w.marks : []).filter(isPlot) } : {}), mode: ['fly', 'mark', 'land'].includes(w.mode) ? w.mode : 'fly', m: num(w.m, 0, 10), at: isPlot(w.at) ? w.at : 12, eat: num(w.eat, 0, 5), bites: whole(w.bites, 0, 2) };
+  if (out.warden && GARDENS[garden].warden === 'widow' && ['waking', 'fight'].includes(out.warden.phase)) out.plots.forEach((p, i) => { p.ice = !!s.plots[i]?.ice; });
+  if (FLOWERS[out.seed].counter && !['waking', 'fight'].includes(out.warden?.phase)) out.seed = base.seed;
   const v = s.visitor;
   if (v && ['rabbit', 'sun'].includes(v.kind)) out.visitor = { kind: v.kind, t: num(v.t, 0, VISITORS[v.kind].stay), row: whole(v.row, 0, SIZE - 1), right: !!v.right };
   const h = s.gardener ?? {};

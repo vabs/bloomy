@@ -12,6 +12,11 @@ export const FLOWERS = {
   cactus: { name: 'Cactus flower', cost: 2, grow: 12, sell: 6, note: 'Fast' },
   aloe: { name: 'Aloe', cost: 6, grow: 45, sell: 24, stormproof: true, note: 'Survives heat and frost' },
   desertrose: { name: 'Desert rose', cost: 5, grow: 30, sell: 18, note: 'Pays well' },
+  buttercup: { name: 'Buttercup', cost: 0, grow: 20, sell: 4, note: 'Free' },
+  iris: { name: 'Iris', cost: 2, grow: 12, sell: 6, note: 'Fast' },
+  waterlily: { name: 'Water lily', cost: 6, grow: 45, sell: 24, stormproof: true, note: 'Loves floods, and frogs leave it alone' },
+  orchid: { name: 'Swamp orchid', cost: 5, grow: 30, sell: 18, note: 'Pays well' },
+  firelily: { name: 'Fire lily', cost: 0, grow: 6, sell: 0, counter: true, note: 'Melts the Frost Widow\'s ice' },
   pitcher: { name: 'Pitcher plant', cost: 0, grow: 6, sell: 0, counter: true, note: 'Bites the Locust Queen' },
 };
 
@@ -64,29 +69,50 @@ const BASE_SHOP = [
 // Each garden is a level: its own flowers, dangers, prices and Warden.
 export const GARDENS = [null, {
   name: 'Meadow', field: 'meadow-field', value: 1, seeds: ['daisy', 'poppy', 'sunflower', 'rose'],
-  events: { storm: 0.32, fire: 0.28, rain: 0.22, bees: 0.18 }, opening: ['storm', 'fire'], warden: true,
+  events: { storm: 0.32, fire: 0.28, rain: 0.22, bees: 0.18 }, opening: ['storm', 'fire'], warden: 'queen', power: 'bees',
 }, {
   name: 'Desert', field: 'desert-field', value: 8, seeds: ['marigold', 'cactus', 'aloe', 'desertrose'],
-  events: { heat: 0.32, frost: 0.28, rain: 0.2, bees: 0.2 }, opening: ['heat', 'frost'], warden: false,
+  events: { heat: 0.32, frost: 0.28, rain: 0.2, bees: 0.2 }, opening: ['heat', 'frost'], warden: 'widow', power: 'rain',
+  hello: 'The Desert! Everything costs more here, and sells for more. Days burn and nights freeze.',
   shop: {
     poppy: { id: 'cactus', name: 'Cactus seeds', text: 'Fast flower', seed: 'cactus' },
     sunflower: { id: 'aloe', name: 'Aloe seeds', text: 'Slow, sells high, survives heat and frost', seed: 'aloe' },
     rose: { id: 'desertrose', name: 'Desert rose seeds', text: 'Best earner', seed: 'desertrose' },
   },
+}, {
+  name: 'Swamp', field: 'swamp-field', value: 64, seeds: ['buttercup', 'iris', 'waterlily', 'orchid'],
+  events: { flood: 0.32, frogs: 0.3, rain: 0.18, bees: 0.2 }, opening: ['frogs', 'flood'], warden: null, power: null,
+  hello: 'The Swamp. Water rises here, and there are... frogs. Why did it have to be frogs?',
+  shop: {
+    poppy: { id: 'iris', name: 'Iris seeds', text: 'Fast flower', seed: 'iris' },
+    sunflower: { id: 'waterlily', name: 'Water lily seeds', text: 'Slow, sells high, safe from floods and frogs', seed: 'waterlily' },
+    rose: { id: 'orchid', name: 'Orchid seeds', text: 'Best earner', seed: 'orchid' },
+  },
 }];
+// The free flower each Warden brings, and what calms her.
+export const COUNTER = { queen: 'pitcher', widow: 'firelily' };
 export const shopFor = garden => BASE_SHOP.map((u, i) => ({ ...u, ...GARDENS[garden].shop?.[u.id], price: price(garden, i + 1) }));
 export const UPGRADES = shopFor(1);
 
 // Sunroom upgrades last for the whole game. A price is a share of the garden's coin jar.
 export const SUNROOM = [
-  { id: 'bees', name: 'Bee Swarm', text: 'Your power: everything grows twice as fast for 8 s. Needed to fly on.', share: 1, icon: 'power-bees' },
-  { id: 'twin', name: 'Twin Bloom', text: '1 harvest in 10 gives two flowers', share: 0.5, icon: 'passive-twin' },
-  { id: 'vault', name: 'Deep Vault', text: 'A bigger coin jar: start gardens with 7 upgrades, not 5', share: 0.5, icon: 'passive-vault' },
-  { id: 'second', name: 'Second Chance', text: 'The first plant lost in each disaster survives', share: 0.5, icon: 'passive-second' },
-  { id: 'star', name: 'Lucky Star', text: 'Golden blooms twice as often', share: 0.5, icon: 'passive-star' },
+  { id: 'bees', garden: 1, name: 'Bee Swarm', text: 'Your power: everything grows twice as fast for 8 s. Needed to fly on.', share: 1, icon: 'power-bees' },
+  { id: 'twin', garden: 1, name: 'Twin Bloom', text: '1 harvest in 10 gives two flowers', share: 0.5, icon: 'passive-twin' },
+  { id: 'vault', garden: 1, name: 'Deep Vault', text: 'A bigger coin jar: start gardens with 7 upgrades, not 5', share: 0.5, icon: 'passive-vault' },
+  { id: 'second', garden: 1, name: 'Second Chance', text: 'The first plant lost in each disaster survives', share: 0.5, icon: 'passive-second' },
+  { id: 'star', garden: 1, name: 'Lucky Star', text: 'Golden blooms twice as often', share: 0.5, icon: 'passive-star' },
+  { id: 'rain', garden: 2, name: 'Rain Caller', text: 'Second power: waters every plant, puts out fires and pushes growth ahead. Needed to fly on.', share: 1, icon: 'power-rain' },
+  { id: 'friends', garden: 2, name: 'Old Friends', text: 'The first 3 shop upgrades in every garden cost half', share: 0.5, icon: 'passive-friends' },
+  { id: 'feet', garden: 2, name: 'Quick Feet', text: 'The Gardener works twice as fast', share: 0.5, icon: 'passive-gardener' },
+  { id: 'roots', garden: 2, name: 'Deep Roots', text: 'Flowers stay in bloom 15 s longer', share: 0.5, icon: 'passive-roots' },
+  { id: 'trail', garden: 2, name: 'Golden Trail', text: 'Golden visitors come twice as often', share: 0.5, icon: 'passive-rush' },
 ];
 export const VAULT_STARTERS = 7;
 export const SWARM = { last: 8, grow: 2 };
+export const RAIN_CALL = { cooldown: 30, push: 0.2 }; // share of its growth that every young plant jumps ahead
+
+// The Frost Widow. Each cast freezes marked plots; a blooming fire lily melts the ice on the plots around it.
+export const WIDOW = { wake: 15, fight: 150, away: 45, hits: 30, gap: [3.4, 2.9, 2.4], warn: 3, cast: [3, 4, 5], most: 14, lilies: 8, fine: 0.1 };
 
 // The Locust Queen. She lands on a daisy if she can see one; blooming pitcher plants beside her can bite.
 export const QUEEN = { wake: 15, fight: 150, away: 45, hits: 12, perLanding: 2, fly: 1.6, mark: [4, 3.4, 2.8], stay: 6, eat: [1.7, 1.4, 1.1], pitchers: 8, fine: 0.1 };
@@ -101,9 +127,11 @@ export const EVENTS = {
   rain: { last: 12 },
   bees: { last: 15, grow: 1.5 },
   frost: { warn: 15, strikeGap: 0.35, share: 0.6 },
+  flood: { warn: 12, rows: 3, rise: 4, drown: 7, max: 26 }, // water climbs a row at a time; one press drains a row
+  frogs: { warn: 4, count: 0.3, eat: 8, hops: 2, max: 24 }, // each frog eats the plant it sits on unless shooed
   heat: { warn: 10, max: 16, parch: 12, share: 0.5 }, // dried plants die unless watered in time
 };
-export const DISASTERS = ['storm', 'fire', 'frost', 'heat'];
+export const DISASTERS = ['storm', 'fire', 'frost', 'heat', 'flood', 'frogs'];
 
 // The Gardener does one chosen job, one plot at a time. Speed is in plots per second.
 export const JOBS = ['water', 'plant', 'harvest'];
