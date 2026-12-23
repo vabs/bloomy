@@ -21,14 +21,21 @@ const SONGS = [null, {
     [65, 0, 0, 0, 69, 0, 0, 0], [67, 0, 0, 0, 62, 0, 0, 0], [65, 0, 0, 62, 0, 0, 58, 0], [57, 0, 0, 0, 0, 0, 0, 0],
   ],
   run: [69, 70, 73, 74, 76, 77, 81, 82, 85, 86, 88],
+}, { // the Swamp: lower still, with a lazy sway
+  chords: [[50, 57, 60, 65], [55, 58, 62, 67], [48, 55, 58, 64], [53, 57, 60, 65], [46, 53, 58, 62], [55, 58, 62, 65], [45, 52, 57, 60], [50, 57, 60, 65]], // Dm7, Gm, C7, F, B flat, Gm7, Am, Dm7
+  tune: [
+    [62, 0, 0, 65, 0, 0, 62, 0], [58, 0, 0, 0, 62, 0, 0, 0], [60, 0, 0, 64, 0, 0, 60, 0], [57, 0, 0, 0, 0, 0, 0, 0],
+    [62, 0, 0, 58, 0, 0, 65, 0], [62, 0, 0, 0, 67, 0, 0, 0], [64, 0, 0, 60, 0, 0, 57, 0], [62, 0, 0, 0, 0, 0, 0, 0],
+  ],
+  run: [62, 65, 67, 69, 72, 74, 77, 79, 81, 84, 86],
 }];
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
 const MAX_VOICES = 48;
 // How strong each effect is. These were set by measuring every effect against the music, not by ear.
-export const LEVELS = { click: 0.28, no: 0.25, plant: 0.36, water: 0.62, harvest: 0.31, golden: 0.47, stage: 0.13, sell: 0.2, buy: 0.3, cover: 0.84, douse: 0.54, lost: 0.22, spared: 0.22, pollinate: 0.15, swarm: 0.36, ready: 0.14, visitor: 0.5, caught: 0.5, storm: 0.91, rumble: 0.34, fire: 1.18, ember: 0.23, heat: 0.51, frost: 0.39, rain: 0.63, bees: 0.22, strike: 1.39, icefall: 0.31, ignite: 1.51, scorch: 0.62, 'warden-wake': 0.6, 'warden-fight': 0.85, 'queen-mark': 2.6, 'queen-land': 3.2, munch: 0.36, snap: 0.68, 'warden-won': 0.56, 'warden-calm': 0.46, room: 0.32, fly: 0.43, 'garden-done': 0.4 };
-const SINGLE = new Set(['stage', 'sell', 'buy', 'water', 'douse', 'lost', 'scorch', 'click', 'no', 'cover', 'munch']); // one is enough when many happen together
+export const LEVELS = { click: 0.28, no: 0.25, plant: 0.36, water: 0.62, harvest: 0.31, golden: 0.47, stage: 0.13, sell: 0.2, buy: 0.3, cover: 0.84, douse: 0.54, lost: 0.22, spared: 0.22, pollinate: 0.15, swarm: 0.36, ready: 0.14, visitor: 0.5, caught: 0.5, storm: 0.91, rumble: 0.34, fire: 1.18, ember: 0.23, heat: 0.51, frost: 0.39, rain: 0.63, bees: 0.22, strike: 1.39, icefall: 0.31, ignite: 1.51, scorch: 0.62, 'warden-wake': 0.6, 'warden-fight': 0.85, 'queen-mark': 2.6, 'queen-land': 3.2, munch: 0.36, snap: 0.68, 'warden-won': 0.56, 'warden-calm': 0.46, room: 0.32, fly: 0.43, 'garden-done': 0.4, 'widow-wake': 0.46, 'widow-mark': 0.39, freeze: 0.32, flare: 0.32, flood: 0.29, 'flood-rise': 0.44, drain: 0.37, frogs: 0.58, 'frogs-land': 0.52, 'frog-hop': 0.34, shoo: 0.59, 'rain-call': 0.35 };
+const SINGLE = new Set(['frog-hop', 'freeze', 'stage', 'sell', 'buy', 'water', 'douse', 'lost', 'scorch', 'click', 'no', 'cover', 'munch']); // one is enough when many happen together
 const GAPS = { stage: 0.7, click: 0.05, lost: 0.25, strike: 0.2, icefall: 0.2, ember: 0.05, munch: 0.3 };
-const LOUD = new Set(['storm', 'fire', 'heat', 'frost', 'warden-wake', 'warden-calm', 'fly', 'golden', 'caught', 'visitor']); // the music steps back a little for these
+const LOUD = new Set(['flood', 'frogs', 'widow-wake', 'rain-call', 'storm', 'fire', 'heat', 'frost', 'warden-wake', 'warden-calm', 'fly', 'golden', 'caught', 'visitor']); // the music steps back a little for these
 
 export class Sound {
   constructor(ctx, levels = LEVELS) {
@@ -197,6 +204,19 @@ export class Sound {
       case 'queen-land': this.tap(t, o, 1.2, 95); this.leaf(t, o, 1.5, 0.2); break;
       case 'munch': this.tap(t, o, 0.7, 300); this.tap(t + 0.08, o, 0.6, 250); break;
       case 'snap': this.tap(t, o, 1, 420); this.mallet(this.song.run[Math.min(7, Math.floor((d.hits ?? 1) * 0.7))], t + 0.03, o, 1, 0.5); break;
+      // The Frost Widow: glassy thumb piano, and a warm low bloom when a lily flares.
+      case 'widow-wake': line([high[3], high[1], high[2], high[0]], 0.34, 'thumb', 1, 1.6); this.roll(t, o, 0.5, 2.2); break;
+      case 'widow-mark': line([high[2], high[3], high[2]], 0.13, 'thumb', 0.8, 0.5); break;
+      case 'freeze': this.tap(t, o, 0.8, 340); this.thumb(high[3], t + 0.03, o, 0.7, 0.9); break;
+      case 'flare': this.leaf(t, o, 2.5, 0.35); line([c[0], c[2], high[Math.min(3, d.all?.length ?? 1)]], 0.06, 'mallet', 1, 0.5); break;
+      // The Swamp: water that glugs, and frogs that plop.
+      case 'flood': this.roll(t, o, 0.8, 2); [0.1, 0.3, 0.5].forEach((n, x) => this.drop(t + n, o, 1, 200 + x * 50)); break;
+      case 'flood-rise': [0, 0.09, 0.17].forEach((n, x) => this.drop(t + n, o, 1, 190 + x * 60)); break;
+      case 'drain': [0, 0.07, 0.15].forEach((n, x) => this.tone(420 - x * 90, t + n, { v: 0.15, a: 0.012, d: 0.12, slide: 200 - x * 30, to: o, room: 0 })); break;
+      case 'frogs': [0, 0.28].forEach(n => { this.hum(45, t + n, o, 1.4, 0.16); this.hum(48, t + n + 0.1, o, 1.2, 0.14); }); break;
+      case 'frogs-land': case 'frog-hop': this.drop(t, o, 1, 260); this.tap(t + 0.1, o, 0.7, 150); break;
+      case 'shoo': this.tap(t, o, 1, 310); this.drop(t + 0.05, o, 1, 330); break;
+      case 'rain-call': [0, 0.07, 0.13, 0.22, 0.3, 0.4].forEach(n => this.drop(t + n, o, 0.8, 380 + this.random() * 300)); line(c, 0.09, 'thumb', 0.8, 1.2); break;
       case 'warden-won': line([c[3], c[2], c[1], c[0]], 0.24, 'mallet', 1, 0.7); break;
       case 'warden-calm': line([55, 62, 67, 71, 74, 79, 83], 0.17, 'thumb', 1, 1.6); break;
       case 'room': line([c[0], c[1], c[2], c[3], high[1]], 0.1, 'thumb', 1, 1.3); break;
