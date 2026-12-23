@@ -28,6 +28,10 @@
       Rewards: { golden: 'Golden bloom', pollinate: 'Quick Pollinate', swarm: 'Bee Swarm', visitor: 'Golden rabbit appears', caught: 'Golden rabbit caught', spared: 'Second Chance', room: 'Sunroom upgrade', fly: 'Fly to the next garden' },
       Weather: { storm: 'Storm warning', rumble: 'Far thunder', strike: 'Lightning', fire: 'Fire warning', ignite: 'Fire starts', ember: 'Fire burning', douse: 'Put out a fire', heat: 'Heat wave warning', scorch: 'Plants dry out', frost: 'Frost warning', icefall: 'Ice falls', rain: 'Gentle rain', bees: 'Bee visit', cover: 'Cover a plant', lost: 'Lose a plant' },
       Swamp: { flood: 'Flood warning', 'flood-rise': 'Water climbs', drain: 'Drain a row', frogs: 'Frogs are near', 'frogs-land': 'Frogs land', 'frog-hop': 'Frog hops', shoo: 'Shoo a frog', 'rain-call': 'Rain Caller' },
+      Volcano: { lava: 'Lava warning', 'lava-flow': 'Lava flows', cool: 'Lava turns to stone', ash: 'Ash warning', dust: 'Brush off ash' },
+      'Sky Garden': { gale: 'Gale warning', 'gust-warn': 'Row in danger', gust: 'Gust', tie: 'Tie down a row', clouds: 'Clouds warning', pop: 'Pop a cloud' },
+      Powers: { 'power-burst': 'Seed Burst', 'power-phoenix': 'Phoenix Flame', 'power-dome': 'Sun Dome', carry: 'Swap a power' },
+      'Last three bosses': { 'boss-hit': 'Boss is hit', 'mire-rise': 'Mire King: water rises', drink: 'Lotus drinks', stranded: 'Mire King stranded', poke: 'Press the Mire King', 'fox-aim': 'Ember Fox: path glows', 'fox-run': 'Fox runs', bell: 'Water bell splashes', 'king-mark': 'Storm King: plots marked', 'king-strike': 'Lightning strikes' },
       'Frost Widow': { 'widow-wake': 'She wakes', 'widow-mark': 'About to freeze', freeze: 'Plots freeze', flare: 'Fire lily melts ice' },
       'Locust Queen': { 'warden-wake': 'She wakes', 'warden-fight': 'Fight begins', 'queen-mark': 'About to land', 'queen-land': 'Lands', munch: 'Eats a plant', snap: 'Pitcher plant bites', 'warden-won': 'She wins', 'warden-calm': 'She is calm', 'garden-done': 'Garden finished' },
     };
@@ -45,7 +49,7 @@
       if (on) { s.origin = undefined; timer = setInterval(() => s.schedule(s.ctx.currentTime + 0.3), 60); } else { clearInterval(timer); timer = 0; }
       $('music').textContent = on ? 'Stop music' : 'Play music'; $('music').setAttribute('aria-pressed', on);
     };
-    $('garden').onclick = () => { garden = garden % 3 + 1; wake().follow({ s: { garden, plots: [], coins: 0, event: null, warden: null }, jar: 9, danger: null }); $('garden').textContent = `Garden: ${['Meadow', 'Desert', 'Swamp'][garden - 1]}`; };
+    $('garden').onclick = () => { garden = garden % 5 + 1; wake().follow({ s: { garden, plots: [], coins: 0, event: null, warden: null }, jar: 9, danger: null }); $('garden').textContent = `Garden: ${['Meadow', 'Desert', 'Swamp', 'Volcano', 'Sky Garden'][garden - 1]}`; };
     $('copy').onclick = async () => {
       const text = bad.size ? `Sounds I don't like: ${[...bad].map(k => names[k]).join(', ')}` : 'All the sounds are fine';
       try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = text; }

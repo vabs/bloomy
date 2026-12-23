@@ -28,14 +28,29 @@ const SONGS = [null, {
     [62, 0, 0, 58, 0, 0, 65, 0], [62, 0, 0, 0, 67, 0, 0, 0], [64, 0, 0, 60, 0, 0, 57, 0], [62, 0, 0, 0, 0, 0, 0, 0],
   ],
   run: [62, 65, 67, 69, 72, 74, 77, 79, 81, 84, 86],
+}, { // the Volcano: dark and steady
+  chords: [[52, 55, 59, 64], [48, 55, 60, 64], [50, 54, 57, 62], [52, 55, 59, 64], [45, 52, 57, 60], [48, 52, 55, 60], [47, 54, 57, 63], [52, 55, 59, 64]], // Em, C, D, Em, Am, C, B7, Em
+  tune: [
+    [64, 0, 0, 0, 59, 0, 0, 0], [60, 0, 0, 64, 0, 0, 0, 0], [62, 0, 0, 0, 57, 0, 0, 0], [59, 0, 0, 0, 0, 0, 0, 0],
+    [60, 0, 0, 0, 64, 0, 0, 0], [67, 0, 0, 0, 64, 0, 0, 0], [63, 0, 0, 0, 59, 0, 0, 0], [64, 0, 0, 0, 0, 0, 0, 0],
+  ],
+  run: [64, 66, 67, 71, 74, 76, 78, 79, 83, 86, 88],
+}, { // the Sky Garden: open and slow
+  chords: [[53, 57, 60, 67], [48, 55, 60, 64], [50, 57, 62, 65], [46, 53, 58, 65], [53, 57, 60, 65], [45, 52, 57, 60], [46, 53, 58, 62], [48, 55, 58, 64]], // Fadd9, C, Dm, B flat, F, Am, B flat, C7
+  tune: [
+    [69, 0, 0, 0, 67, 0, 0, 0], [64, 0, 0, 0, 0, 0, 67, 0], [65, 0, 0, 0, 62, 0, 0, 0], [65, 0, 0, 0, 0, 0, 0, 0],
+    [69, 0, 0, 0, 72, 0, 0, 0], [69, 0, 0, 0, 64, 0, 0, 0], [65, 0, 0, 62, 0, 0, 58, 0], [60, 0, 0, 0, 0, 0, 0, 0],
+  ],
+  run: [65, 67, 69, 72, 74, 77, 79, 81, 84, 86, 89],
 }];
+SONGS.push(SONGS[1]); // the Eternal Garden brings back the tune it all began with
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
 const MAX_VOICES = 48;
 // How strong each effect is. These were set by measuring every effect against the music, not by ear.
-export const LEVELS = { click: 0.28, no: 0.25, plant: 0.36, water: 0.62, harvest: 0.31, golden: 0.47, stage: 0.13, sell: 0.2, buy: 0.3, cover: 0.84, douse: 0.54, lost: 0.22, spared: 0.22, pollinate: 0.15, swarm: 0.36, ready: 0.14, visitor: 0.5, caught: 0.5, storm: 0.91, rumble: 0.34, fire: 1.18, ember: 0.23, heat: 0.51, frost: 0.39, rain: 0.63, bees: 0.22, strike: 1.39, icefall: 0.31, ignite: 1.51, scorch: 0.62, 'warden-wake': 0.6, 'warden-fight': 0.85, 'queen-mark': 2.6, 'queen-land': 3.2, munch: 0.36, snap: 0.68, 'warden-won': 0.56, 'warden-calm': 0.46, room: 0.32, fly: 0.43, 'garden-done': 0.4, 'widow-wake': 0.46, 'widow-mark': 0.39, freeze: 0.32, flare: 0.32, flood: 0.29, 'flood-rise': 0.44, drain: 0.37, frogs: 0.58, 'frogs-land': 0.52, 'frog-hop': 0.34, shoo: 0.59, 'rain-call': 0.35 };
-const SINGLE = new Set(['frog-hop', 'freeze', 'stage', 'sell', 'buy', 'water', 'douse', 'lost', 'scorch', 'click', 'no', 'cover', 'munch']); // one is enough when many happen together
+export const LEVELS = { click: 0.28, no: 0.25, plant: 0.36, water: 0.62, harvest: 0.31, golden: 0.47, stage: 0.13, sell: 0.2, buy: 0.3, cover: 0.84, douse: 0.54, lost: 0.22, spared: 0.22, pollinate: 0.15, swarm: 0.36, ready: 0.14, visitor: 0.5, caught: 0.5, storm: 0.91, rumble: 0.34, fire: 1.18, ember: 0.23, heat: 0.51, frost: 0.39, rain: 0.63, bees: 0.22, strike: 1.39, icefall: 0.31, ignite: 1.51, scorch: 0.62, 'warden-wake': 0.6, 'warden-fight': 0.85, 'queen-mark': 2.6, 'queen-land': 3.2, munch: 0.36, snap: 0.68, 'warden-won': 0.56, 'warden-calm': 0.46, room: 0.32, fly: 0.43, 'garden-done': 0.4, 'widow-wake': 0.46, 'widow-mark': 0.39, freeze: 0.32, flare: 0.32, flood: 0.29, 'flood-rise': 0.44, drain: 0.37, frogs: 0.58, 'frogs-land': 0.52, 'frog-hop': 0.34, shoo: 0.59, 'rain-call': 0.35, 'mire-rise': 0.28, drink: 0.58, stranded: 0.63, poke: 0.44, 'fox-aim': 0.99, 'fox-run': 0.75, bell: 0.35, 'king-mark': 0.34, 'king-strike': 0.24, 'boss-hit': 0.41, lava: 0.25, 'lava-flow': 0.56, cool: 0.98, ash: 0.64, dust: 2.06, gale: 0.61, 'gust-warn': 0.41, gust: 2.03, tie: 0.46, clouds: 0.66, pop: 0.88, 'power-burst': 0.35, 'power-phoenix': 0.25, 'power-dome': 0.24, carry: 0.28 };
+const SINGLE = new Set(['boss-hit', 'lava-flow', 'mire-rise', 'frog-hop', 'freeze', 'stage', 'sell', 'buy', 'water', 'douse', 'lost', 'scorch', 'click', 'no', 'cover', 'munch']); // one is enough when many happen together
 const GAPS = { stage: 0.7, click: 0.05, lost: 0.25, strike: 0.2, icefall: 0.2, ember: 0.05, munch: 0.3 };
-const LOUD = new Set(['flood', 'frogs', 'widow-wake', 'rain-call', 'storm', 'fire', 'heat', 'frost', 'warden-wake', 'warden-calm', 'fly', 'golden', 'caught', 'visitor']); // the music steps back a little for these
+const LOUD = new Set(['lava', 'ash', 'gale', 'clouds', 'power-dome', 'flood', 'frogs', 'widow-wake', 'rain-call', 'storm', 'fire', 'heat', 'frost', 'warden-wake', 'warden-calm', 'fly', 'golden', 'caught', 'visitor']); // the music steps back a little for these
 
 export class Sound {
   constructor(ctx, levels = LEVELS) {
@@ -134,7 +149,7 @@ export class Sound {
     to(this.layers.bells, blooms >= 4 ? 1 : 0); to(this.layers.strings, danger ? 1 : 0); to(this.layers.drums, danger ? (warn ? 0.45 : 1) : 0, 0.4);
     to(this.layers.shimmer, game.s.coins >= game.jar - 0.5 ? 1 : 0); to(this.layers.pluck, warn ? 0.6 : 1);
     const wet = e?.kind === 'storm' ? (warn ? near * 0.03 : 0.05) : e?.kind === 'rain' ? 0.035 : 0;
-    to(this.beds.rain, wet); to(this.beds.wind, e?.kind === 'storm' || e?.kind === 'frost' ? 0.05 + near * 0.06 : 0.008); to(this.beds.fire, e?.kind === 'fire' ? (warn ? 0.03 : 0.07) : e?.kind === 'heat' ? 0.035 : 0, 0.5);
+    to(this.beds.rain, wet); to(this.beds.wind, ['storm', 'frost', 'gale', 'ash'].includes(e?.kind) ? 0.05 + near * 0.06 : 0.008); to(this.beds.fire, ['fire', 'lava'].includes(e?.kind) ? (warn ? 0.03 : 0.07) : e?.kind === 'heat' ? 0.035 : 0, 0.5);
     if (e?.kind === 'storm' && warn && t > this.rumbleAt) { this.play('rumble', {}, t); this.rumbleAt = t + 6; }
     if (e?.kind === 'fire' && t > this.crackleAt) { this.play('ember', {}, t); this.crackleAt = t + 0.18 + this.random() * 0.5; }
   }
@@ -217,6 +232,32 @@ export class Sound {
       case 'frogs-land': case 'frog-hop': this.drop(t, o, 1, 260); this.tap(t + 0.1, o, 0.7, 150); break;
       case 'shoo': this.tap(t, o, 1, 310); this.drop(t + 0.05, o, 1, 330); break;
       case 'rain-call': [0, 0.07, 0.13, 0.22, 0.3, 0.4].forEach(n => this.drop(t + n, o, 0.8, 380 + this.random() * 300)); line(c, 0.09, 'thumb', 0.8, 1.2); break;
+      // The last three bosses.
+      case 'mire-rise': [0, 0.1, 0.19].forEach((n, x) => this.drop(t + n, o, 1, 170 + x * 45)); this.hum(38, t, o, 1, 0.4); break;
+      case 'drink': [0, 0.08, 0.16, 0.24].forEach((n, x) => this.drop(t + n, o, 0.9, 420 - x * 55)); break;
+      case 'stranded': this.tap(t, o, 1.2, 90); line([c[0], c[1], c[2]], 0.1, 'mallet', 0.9, 0.3); break;
+      case 'poke': this.tap(t, o, 1, 260); this.hum(50, t + 0.03, o, 1.2, 0.18); break;
+      case 'fox-aim': [0, 0.12, 0.24, 0.36].forEach((n, x) => this.tap(t + n, o, 0.7 + x * 0.1, 200 + x * 45)); break;
+      case 'fox-run': this.leaf(t, o, 4, 0.5); [0, 0.07, 0.14, 0.21, 0.28].forEach(n => this.tap(t + n, o, 0.8, 180)); break;
+      case 'bell': this.thumb(high[2], t, o, 0.8, 0.8); [0.03, 0.1, 0.16].forEach(n => this.drop(t + n, o, 0.9, 420 + this.random() * 160)); break;
+      case 'king-mark': line([c[0], c[0] + 1, c[0]], 0.16, 'mallet', 1, 0.4); this.roll(t, o, 0.5, 1.2); break;
+      case 'king-strike': this.roll(t, o, 1.1, 0.8); this.tap(t, o, 1, 120); if (d.back?.length) line([high[1], high[3]], 0.07, 'thumb', 1, 0.7); break;
+      case 'boss-hit': this.mallet(this.song.run[Math.min(7, Math.floor((d.hits ?? 1) / 4))], t, o, 1, 0.45); break;
+      // The Volcano and the Sky Garden.
+      case 'lava': this.roll(t, o, 1, 2.2); line([c[0], c[1], c[0]], 0.3, 'mallet', 0.8, 0.5); break;
+      case 'lava-flow': this.drop(t, o, 1, 130); this.leaf(t, o, 1.4, 0.4); break;
+      case 'cool': this.leaf(t, o, 3, 0.6); this.tap(t + 0.05, o, 1, 150); break;
+      case 'ash': this.leaf(t, o, 3, 1.4); line([c[2], c[1]], 0.35, 'mallet', 0.7, 0.6); break;
+      case 'dust': this.leaf(t, o, 2, 0.12); break;
+      case 'gale': case 'gust': this.hiss(t, { v: 0.12, a: 0.5, d: 0.9, type: 'lowpass', f: 380, to: 700, q: 0.6, out: o, room: 0 }); if (type === 'gale') line([high[0], high[2]], 0.3, 'thumb', 0.7, 0.9); break;
+      case 'gust-warn': line([high[2], high[2]], 0.14, 'mallet', 0.8, 0.25); break;
+      case 'tie': this.tap(t, o, 1, 210); this.tap(t + 0.09, o, 0.9, 260); break;
+      case 'clouds': line([high[0], high[1], high[0]], 0.2, 'thumb', 0.7, 0.8); break;
+      case 'pop': this.drop(t, o, 1.2, 300); break;
+      case 'power-burst': [0, 0.05, 0.1, 0.15, 0.2].forEach((n, x) => this.mallet(this.song.run[x], t + n, o, 0.8, 0.25)); break;
+      case 'power-phoenix': this.leaf(t, o, 2.5, 0.5); line([c[0], c[2], high[0], high[2]], 0.08, 'thumb', 1, 1.2); break;
+      case 'power-dome': line([c[0], c[1], c[2], c[3], high[2]], 0.05, 'thumb', 0.9, 1.8); break;
+      case 'carry': this.tap(t, o, 0.8, 280); this.thumb(high[1], t + 0.05, o, 0.8, 0.5); break;
       case 'warden-won': line([c[3], c[2], c[1], c[0]], 0.24, 'mallet', 1, 0.7); break;
       case 'warden-calm': line([55, 62, 67, 71, 74, 79, 83], 0.17, 'thumb', 1, 1.6); break;
       case 'room': line([c[0], c[1], c[2], c[3], high[1]], 0.1, 'thumb', 1, 1.3); break;
