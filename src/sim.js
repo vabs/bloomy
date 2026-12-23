@@ -367,13 +367,38 @@ export class Game {
   }
 }
 
-/** Returns a usable state from saved text, or null when it is missing, damaged or from another version. */
+/**
+ * Returns a usable state from saved text, or null when it is not a Bloomrush farm.
+ * Save files get passed between people, so nothing is copied as is: every value is checked and rebuilt.
+ */
 export function readSave(text) {
-  try {
-    const s = JSON.parse(text), base = newState();
-    const ok = s && s.v === SAVE_VERSION && Array.isArray(s.plots) && s.plots.length === SIZE * SIZE && Number.isFinite(s.coins) && s.coins >= 0
-      && Array.isArray(s.owned) && FLOWERS[s.seed];
-    if (ok) { s.owned = s.owned.filter(id => byId[id]); if (!s.event) for (const p of s.plots) p.cover = null; } // upgrades that no longer exist
-    return ok ? { ...base, ...s, gardener: { ...base.gardener, ...s.gardener, target: null, t: 0 }, stats: { ...base.stats, ...s.stats }, demand: { ...base.demand, ...s.demand } } : null;
-  } catch { return null; }
+  let s;
+  try { s = JSON.parse(text); } catch { return null; }
+  if (!s || s.v !== SAVE_VERSION || !Array.isArray(s.plots) || s.plots.length !== SIZE * SIZE || !Array.isArray(s.owned) || typeof s.coins !== 'number') return null;
+  const base = newState(), num = (v, low, high, other = low) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(high, Math.max(low, v)) : other);
+  const whole = (v, low, high, other) => Math.floor(num(v, low, high, other)), isPlot = i => Number.isInteger(i) && i >= 0 && i < SIZE * SIZE;
+  const out = { ...base, rng: whole(s.rng, 0, 2 ** 32 - 1, 1), time: num(s.time, 0, 1e9), nextId: whole(s.nextId, 1, 1e12), cart: num(s.cart, 0, CART_EVERY), calm: num(s.calm, 0, 600, base.calm), nextVisit: num(s.nextVisit, 0, 600, base.nextVisit), eventCount: whole(s.eventCount, 0, 1e9), pollinate: num(s.pollinate, 0, POLLINATE_COOLDOWN), sinceGolden: whole(s.sinceGolden, 0, GOLDEN_PITY + 1) };
+  out.owned = [...new Set(s.owned.filter(id => typeof id === 'string' && Object.hasOwn(byId, id)))]; // skips upgrades that no longer exist
+  out.coins = num(s.coins, 0, Math.max(jarSize(1), UPGRADES.reduce((n, u) => n + u.price, 0)));
+  out.seed = Object.hasOwn(FLOWERS, s.seed) && (s.seed === 'daisy' || out.owned.includes(s.seed)) ? s.seed : 'daisy';
+  const e = s.event;
+  if (e && Object.hasOwn(EVENTS.weights, e.kind) && ['warn', 'hit', 'burn', 'on'].includes(e.phase) && Array.isArray(e.targets)) out.event = { kind: e.kind, phase: e.phase, t: num(e.t, 0, 60), length: num(e.length, 1, 60), targets: e.targets.filter(isPlot) };
+  out.lastEvents = (Array.isArray(s.lastEvents) ? s.lastEvents : []).filter(k => Object.hasOwn(EVENTS.weights, k)).slice(-2);
+  out.plots = s.plots.map(p => {
+    const a = p?.plant, good = a && Object.hasOwn(FLOWERS, a.kind) && [SPROUT, GROWING, BUD, BLOOM, WILTED].includes(a.stage);
+    return {
+      plant: good ? { id: whole(a.id, 0, 1e12), kind: a.kind, p: num(a.p, 0, 1), stage: a.stage, dry: !!a.dry, soaked: !!a.soaked, bloom: num(a.bloom, 0, 1e4) } : null,
+      fire: good && p.fire && out.event?.kind === 'fire' ? { t: num(p.fire.t, 0, 60), spread: num(p.fire.spread, 0, EVENTS.fire.spread) } : null,
+      ash: num(p?.ash, 0, 60), cover: p?.cover && out.event?.kind === 'storm' ? 'straw' : null,
+    };
+  });
+  for (const [key, n] of Object.entries(s.basket ?? {})) { const [f, q, more] = key.split(':'); if (more === undefined && Object.hasOwn(FLOWERS, f) && Object.hasOwn(QUALITY, q) && whole(n, 0, 1e5, 0) > 0) out.basket[`${f}:${q}`] = whole(n, 0, 1e5); }
+  for (const f in out.demand) out.demand[f] = { level: num(s.demand?.[f]?.level, DEMAND_MIN, 1, 1), rest: num(s.demand?.[f]?.rest, -1, DEMAND_WAIT, 0) };
+  for (const k in out.stats) out.stats[k] = num(s.stats?.[k], 0, 1e12);
+  const v = s.visitor;
+  if (v && ['rabbit', 'sun'].includes(v.kind)) out.visitor = { kind: v.kind, t: num(v.t, 0, VISITORS[v.kind].stay), row: whole(v.row, 0, SIZE - 1), right: !!v.right };
+  const h = s.gardener ?? {};
+  out.gardener = { ...base.gardener, col: num(h.col, 0, SIZE, base.gardener.col), row: num(h.row, 0, SIZE - 1, base.gardener.row), job: JOBS.includes(h.job) ? h.job : 'water' };
+  if (Number.isFinite(s.savedAt)) out.savedAt = s.savedAt;
+  return out;
 }

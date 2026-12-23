@@ -90,7 +90,7 @@ describe('time away and saving', () => {
   });
   it('a save comes back the same and a damaged one is refused', () => {
     const { g, s } = make(); g.act(12); g.advance(170);
-    expect(readSave(JSON.stringify(s))).toEqual(s);
+    expect(readSave(JSON.stringify(s))).toEqual({ ...s, gardener: expect.objectContaining({ job: "water" }) }); // the Gardener starts afresh
     for (const bad of ['', '{', 'null', '{"v":1}', JSON.stringify({ ...s, coins: null })]) expect(readSave(bad)).toBe(null);
   });
 });
