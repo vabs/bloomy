@@ -368,7 +368,7 @@ export class Game {
 }
 
 /**
- * Returns a usable state from saved text, or null when it is not a Bloomrush farm.
+ * Returns a usable state from saved text, or null when it is not a Bloomy farm.
  * Save files get passed between people, so nothing is copied as is: every value is checked and rebuilt.
  */
 export function readSave(text) {

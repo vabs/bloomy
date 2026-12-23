@@ -5,7 +5,7 @@ import { Sound } from './sound.js';
 import { UI } from './ui.js';
 
 const $ = id => document.getElementById(id);
-const SAVE = 'bloomrush.save', PREFS = 'bloomrush.prefs';
+const SAVE = 'bloomrush.save', PREFS = 'bloomrush.prefs'; // the game's first name; changing these would lose every saved farm
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); return true; } catch { return false; } } };
 const prefs = { music: 0.7, effects: 0.8, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, ...JSON.parse(store.get(PREFS) || '{}') };
 
@@ -135,7 +135,7 @@ function startSound() {
 function takeFarm(steal = false) {
   if (!navigator.locks) { owner = true; return Promise.resolve(true); }
   return new Promise(done => {
-    navigator.locks.request('bloomrush', steal ? { steal: true } : { ifAvailable: true }, lock => { owner = !!lock; done(owner); return lock ? new Promise(() => {}) : undefined; })
+    navigator.locks.request('bloomy', steal ? { steal: true } : { ifAvailable: true }, lock => { owner = !!lock; done(owner); return lock ? new Promise(() => {}) : undefined; })
       .catch(() => { save(); owner = false; playing = false; cover('Your farm was opened in another tab.', 'Play here', true); });
   });
 }
@@ -156,14 +156,14 @@ function files() {
   let waiting = null;
   $('export').onclick = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify({ ...game.s, savedAt: Date.now() })], { type: 'application/json' })), a = document.createElement('a'), d = new Date();
-    a.href = url; a.download = `bloomrush-farm-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    a.href = url; a.download = `bloomy-farm-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
     waiting = null; say('Saved. Look in your downloads.');
   };
   $('import').onclick = () => { $('file').value = ''; $('file').click(); };
   $('file').onchange = async () => {
     const f = $('file').files[0]; if (!f) return;
     waiting = f.size < 1e6 ? readSave(await f.text().catch(() => '')) : null;
-    if (!waiting) say('That file is not a Bloomrush farm. Yours has not changed.');
+    if (!waiting) say('That file is not a Bloomy farm. Yours has not changed.');
     else say(`This farm has ${waiting.owned.length} of 20 upgrades and ${Math.floor(waiting.coins).toLocaleString('en-US')} coins. It will replace the one you are playing.`, true);
   };
   $('replace').onclick = () => {
@@ -176,7 +176,7 @@ function files() {
 async function boot() {
   document.body.classList.add('waiting');
   let art;
-  try { art = await loadArt(); world = new World($('farm'), art); } catch (err) { console.error(err); $('start-text').textContent = 'The farm could not be drawn. Bloomrush needs WebGL; try another browser or update this one.'; $('play').textContent = 'Try again'; $('play').disabled = false; $('play').onclick = () => location.reload(); return; }
+  try { art = await loadArt(); world = new World($('farm'), art); } catch (err) { console.error(err); $('start-text').textContent = 'The farm could not be drawn. Bloomy needs WebGL; try another browser or update this one.'; $('play').textContent = 'Try again'; $('play').disabled = false; $('play').onclick = () => location.reload(); return; }
   world.calmMotion = prefs.calm; game = new Game(readSave(store.get(SAVE)) ?? newState(), heard); ui = new UI(art, does);
   for (const [id, bus] of [['music', 'music'], ['effects', 'effects']]) { $(id).value = prefs[bus]; $(id).oninput = () => { prefs[bus] = +$(id).value; sound?.setVolume(bus, prefs[bus]); store.set(PREFS, JSON.stringify(prefs)); }; }
   $('calm').checked = prefs.calm; $('calm').onchange = () => { world.calmMotion = prefs.calm = $('calm').checked; store.set(PREFS, JSON.stringify(prefs)); };
@@ -186,6 +186,6 @@ async function boot() {
   setInterval(() => { if (document.hidden) pass(performance.now()); }, 500);
   cover('Grow, guard and sell flowers. The garden never pauses.', store.get(SAVE) ? 'Continue' : 'Play', false);
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV) window.bloomrush = { get game() { return game; }, get world() { return world; }, get sound() { return sound; }, view, ui, Sound, Game, newState };
+  if (import.meta.env.DEV) window.bloomy = { get game() { return game; }, get world() { return world; }, get sound() { return sound; }, view, ui, Sound, Game, newState };
 }
 boot();
