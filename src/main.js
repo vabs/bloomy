@@ -11,6 +11,7 @@ const prefs = { music: 0.7, effects: 0.8, calm: matchMedia('(prefers-reduced-mot
 
 const view = { hover: -1, keyboard: false, arming: false, paused: false };
 let game, world, ui, sound = null, playing = false, owner = false, last = 0, saveIn = 5, listenIn = 0, saveWarned = false;
+let slot = SAVE, watch = null; // the local test menu plays in its own save slot and listens in
 
 // ---- what the game reports, passed to picture, sound and Pip ----
 const batch = { lost: 0 };
@@ -29,6 +30,7 @@ const say = { // Pip's lines for the bigger moments
 };
 let caughtAt = { x: 0, y: 0 };
 function heard(type, d) {
+  watch?.(type, d);
   if (type === 'caught') d = { ...d, ...caughtAt };
   world.react(type, d, ui.basketPoint());
   if (!document.hidden && !d.gardener) { // the Gardener works quietly
@@ -143,7 +145,7 @@ function keys() {
 // ---- time, saving, start ----
 function save() {
   saveIn = 5; if (!owner || !playing) return;
-  if (!store.set(SAVE, JSON.stringify({ ...game.s, savedAt: Date.now() })) && !saveWarned) { saveWarned = true; ui.tell('I can\'t save in this browser window. Closing it will lose the farm.', 'pip-scared', 15); }
+  if (!store.set(slot, JSON.stringify({ ...game.s, savedAt: Date.now() })) && !saveWarned) { saveWarned = true; ui.tell('I can\'t save in this browser window. Closing it will lose the farm.', 'pip-scared', 15); }
 }
 function resize() {
   ui.free(); world.layout(innerWidth, innerHeight, ui.free()); // the first call moves the dock, the second measures it
@@ -152,7 +154,7 @@ function resize() {
 function pass(now) { // moves the farm on by the real time since the last call, whatever woke us
   const dt = Math.max(0, (now - last) / 1000); last = now;
   if (playing && owner) {
-    const before = game.s.stats.lost; if (!view.paused && !view.trip) game.advance(dt);
+    const before = game.s.stats.lost; if (!view.paused && !view.trip) game.advance(dt * (view.speed ?? 1));
     if (dt > 20 && game.s.stats.lost > before) ui.tell(`While you were in another tab we lost ${game.s.stats.lost - before} plants.`, 'pip-warn', 8);
     saveIn -= dt; if (saveIn <= 0) save();
     if (sound && sound.ctx.state === 'running') { sound.schedule(sound.ctx.currentTime + (document.hidden ? 1.6 : 0.25)); listenIn -= dt; if (listenIn <= 0) { if (!view.paused) sound.follow(game); listenIn = 0.1; } }
@@ -222,6 +224,12 @@ async function boot() {
   setInterval(() => { if (document.hidden) pass(performance.now()); }, 500);
   cover('Grow, guard and sell flowers. How far can you fly?', store.get(SAVE) ? 'Continue' : 'Play', false);
   requestAnimationFrame(frame);
+  if (import.meta.env.DEV) import('./testing.js').then(m => m.addTesting({
+    get game() { return game; }, view, ui, isPlaying: () => playing, listen(f) { watch = f; },
+    /** Swaps in a test farm. The real farm is saved first and never written to until `home`. */
+    play(state) { if (slot === SAVE) save(); slot = `${SAVE}.test`; if (view.paused) does.pause(); view.arming = false; game = new Game(state, heard); ui.open('shop'); save(); },
+    home() { slot = SAVE; view.speed = 1; view.arming = false; game = new Game(readSave(store.get(SAVE)) ?? newState((Math.random() * 2 ** 32) >>> 0), heard); ui.open('shop'); save(); },
+  }));
   if (import.meta.env.DEV) window.bloomy = { get game() { return game; }, get world() { return world; }, get sound() { return sound; }, view, ui, Sound, Game, newState };
 }
 boot();

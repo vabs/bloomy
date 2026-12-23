@@ -13,6 +13,10 @@ npm run dev
 
 `npm run build` makes a production build in `dist`, and `npm test` checks the rules and the balance.
 
+## Test it
+
+While `npm run dev` is running, press **Test menu** (or the key left of `1`) to fight any boss with the whole shop bought, start any level, get endless coins, trigger events or speed up time. It plays in its own save, so your real farm is never touched, and it is left out of the published game.
+
 ## Host it
 
 Every push to `main` builds the game and publishes it to GitHub Pages.
