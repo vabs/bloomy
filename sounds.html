@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bloomy sound board</title>
+  <link rel="icon" href="/art/icon.png">
+  <style>
+    body { margin: 0; padding: 24px max(16px, 5vw) 60px; background: #ffeccb; color: #3a2320; font: 22px/1.3 'Jersey 10', sans-serif; }
+    h1 { font-size: 44px; margin: 0 0 6px; } h2 { font-size: 28px; margin: 26px 0 10px; } p { margin: 0 0 14px; max-width: 62ch; }
+    button { font: inherit; min-height: 48px; border: 0; padding: 0 14px; cursor: pointer; background: #3f7f2c; color: #fff; } button:focus-visible { outline: 4px solid #2a1a1c; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+    .one { display: flex; background: #fff8e6; box-shadow: 0 0 0 3px #8a5432; } .one button:first-child { flex: 1; text-align: left; background: none; color: inherit; }
+    .one .bad { background: #e7c491; color: #3a2320; } .one .bad[aria-pressed=true] { background: #cf3b32; color: #fff; }
+    #top { display: flex; flex-wrap: wrap; gap: 12px; } #copy { background: #f7b92f; color: #3a2320; }
+  </style>
+</head>
+<body>
+  <h1>Bloomy sound board</h1>
+  <p>Press a name to hear it. Mark the ones you don't like, then copy the list. Play the music first to judge how loud each sound is in the game.</p>
+  <div id="top"><button id="music" aria-pressed="false">Play music</button><button id="garden">Garden: Meadow</button><button id="copy">Copy sounds I don't like</button></div>
+  <div id="list"></div>
+  <script type="module">
+    import '@fontsource/jersey-10/400.css';
+    import { Sound, LEVELS } from '/src/sound.js';
+    const groups = {
+      Everyday: { plant: 'Plant one', 'plant*5': 'Plant a row', water: 'Water', harvest: 'Harvest one', 'harvest*5': 'Harvest a row', stage: 'A flower blooms', sell: 'Sell', buy: 'Buy an upgrade', click: 'Press a button', no: 'Not possible', ready: 'Power is ready' },
+      Rewards: { golden: 'Golden bloom', pollinate: 'Quick Pollinate', swarm: 'Bee Swarm', visitor: 'Golden rabbit appears', caught: 'Golden rabbit caught', spared: 'Second Chance', room: 'Sunroom upgrade', fly: 'Fly to the next garden' },
+      Weather: { storm: 'Storm warning', rumble: 'Far thunder', strike: 'Lightning', fire: 'Fire warning', ignite: 'Fire starts', ember: 'Fire burning', douse: 'Put out a fire', heat: 'Heat wave warning', scorch: 'Plants dry out', frost: 'Frost warning', icefall: 'Ice falls', rain: 'Gentle rain', bees: 'Bee visit', cover: 'Cover a plant', lost: 'Lose a plant' },
+      'Locust Queen': { 'warden-wake': 'She wakes', 'warden-fight': 'Fight begins', 'queen-mark': 'About to land', 'queen-land': 'Lands', munch: 'Eats a plant', snap: 'Pitcher plant bites', 'warden-won': 'She wins', 'warden-calm': 'She is calm', 'garden-done': 'Garden finished' },
+    };
+    const names = Object.assign({}, ...Object.values(groups)), bad = new Set(), $ = id => document.getElementById(id);
+    let sound = null, garden = 1, timer = 0;
+    const wake = () => { sound ??= new Sound(new AudioContext()); sound.ctx.resume(); return sound; };
+    $('list').innerHTML = Object.entries(groups).map(([g, list]) => `<h2>${g}</h2><div class="grid">${Object.entries(list).map(([k, name]) => `<div class="one"><button data-play="${k}">${name}</button><button class="bad" data-bad="${k}" aria-pressed="false" aria-label="I don't like: ${name}">Bad</button></div>`).join('')}</div>`).join('');
+    document.addEventListener('click', e => {
+      const d = e.target.dataset ?? {};
+      if (d.play) { const [k, n = 1] = d.play.split('*'), s = wake(); for (let i = 0; i < n; i++) s.play(k, { quality: 'bloom', kind: 'rabbit', hits: 5, count: 5 }); }
+      if (d.bad) { if (!bad.delete(d.bad)) bad.add(d.bad); e.target.setAttribute('aria-pressed', bad.has(d.bad)); }
+    });
+    $('music').onclick = () => {
+      const s = wake(), on = !timer;
+      if (on) { s.origin = undefined; timer = setInterval(() => s.schedule(s.ctx.currentTime + 0.3), 60); } else { clearInterval(timer); timer = 0; }
+      $('music').textContent = on ? 'Stop music' : 'Play music'; $('music').setAttribute('aria-pressed', on);
+    };
+    $('garden').onclick = () => { garden = 3 - garden; wake().follow({ s: { garden, plots: [], coins: 0, event: null, warden: null }, jar: 9, danger: null }); $('garden').textContent = `Garden: ${garden === 1 ? 'Meadow' : 'Desert'}`; };
+    $('copy').onclick = async () => {
+      const text = bad.size ? `Sounds I don't like: ${[...bad].map(k => names[k]).join(', ')}` : 'All the sounds are fine';
+      try { await navigator.clipboard.writeText(text); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = text; }
+      setTimeout(() => { $('copy').textContent = 'Copy sounds I don\'t like'; }, 2500);
+    };
+    const missing = Object.keys(LEVELS).filter(k => !(k in names)); if (missing.length) console.warn('Not on the board:', missing.join(', '));
+  </script>
+</body>
+</html>
